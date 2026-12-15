@@ -8,7 +8,8 @@
 //    像一个词时 DeepSeek 先收起来，点它才查询。润色只有一张 DeepSeek 卡片（标出改动、给要点）。
 //
 // 和安卓壳的约定（window.AndroidBridge）：
-//   getInitial() → '{"text": "...", "readonly": true|false, "source": "select"|"launcher"}'
+//   getInitial() → '{"text": "...", "readonly": true|false, "source": "select"|"launcher", "window": "half"|"full"}'
+//     window=half：选中文字进来的透明窗口（SelectActivity），卡片只占上半屏，点下面透明的地方关闭
 //   postMessage('{"action":"close"}' | '{"action":"replace","text":"..."}')
 //   copy(text) / paste() → 剪贴板文字 / showKeyboard()
 //   返回键：壳调用 window.lhBack()
@@ -40,7 +41,7 @@ const el = {
 const ICON = {
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
   replace: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h12l-3-3M20 16H8l3 3"/></svg>',
-  diff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v8M8 8h8M8 18h8"/></svg>',
+  diff: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M12 4.5v15M6.5 9h3M6.5 12.5h3M14.5 9h3M14.5 12.5h3"/></svg>', // 对比原文（左右两栏）
 };
 
 const state = {
@@ -106,7 +107,12 @@ function readInitial() {
   }
   // 在电脑浏览器里测试：sheet.html?text=...&readonly=0
   const sp = new URLSearchParams(location.search);
-  return { text: sp.get('text') || '', readonly: sp.get('readonly') !== '0', source: sp.get('text') ? 'select' : 'launcher' };
+  return {
+    text: sp.get('text') || '',
+    readonly: sp.get('readonly') !== '0',
+    source: sp.get('text') ? 'select' : 'launcher',
+    window: sp.get('window') || 'full',
+  };
 }
 
 // 草稿：点齿轮进设置页再回来，这一页会重新加载；用 sessionStorage 记住刚才打的字。
@@ -346,7 +352,7 @@ function makeCard(svc) {
   return { root, body, out, foot, time };
 }
 
-// 卡片底部：［改动］……［复制］［替换］
+// 卡片底部：［对比］……［复制］［替换］
 function addActions(c, svc, extra = []) {
   c.foot.replaceChildren(...extra, make('span', 'spacer'));
   const copy = actButton(ICON.copy, '复制');
@@ -435,7 +441,7 @@ async function runDeepSeek(c, text, src, tgt, mode, signal) {
     paint();
     const extra = [];
     if (ops) {
-      const t = actButton(ICON.diff, '改动');
+      const t = actButton(ICON.diff, '对比');
       t.setAttribute('aria-pressed', String(showDiff));
       t.addEventListener('click', () => {
         showDiff = !showDiff;
@@ -484,8 +490,17 @@ function startLazy() {
 
 // ───────────────────────── 初始化 ─────────────────────────
 
+/** Wiki 按钮：用原文去 wiki 速查（同一个窗口；那边的返回键 / ‹ 回到这里，原文还在） */
+function openWiki() {
+  const text = el.src.value.trim().slice(0, 200);
+  sessionStorage.setItem('lh.wikiFrom', 'sheet');
+  location.replace('wiki.html' + (text ? '#q=' + encodeURIComponent(text) : ''));
+}
+
 function init() {
   const init = readInitial();
+  if (init.window === 'half') document.documentElement.classList.add('half');
+  $('backdrop').addEventListener('click', closeSheet);
   state.readonly = init.readonly !== false;
   el.src.value = restoreDraft(init.text || '');
   renderChoose();
@@ -497,6 +512,10 @@ function init() {
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closeSheet);
   $('back').addEventListener('click', () => setResultMode(false));
   for (const b of document.querySelectorAll('[data-run]')) b.addEventListener('click', () => run(b.dataset.run));
+  $('wiki').addEventListener('click', () => {
+    keepDraft();
+    openWiki();
+  });
   // 有结果时点原文框 = 要改原文：原文框展开、按钮回来
   el.src.addEventListener('focus', () => setResultMode(false));
   el.src.addEventListener('click', () => setResultMode(false));

@@ -25,7 +25,7 @@ web/                    The web app (this directory is what gets deployed to Git
   js/llm.js             DeepSeek streaming client
   js/wiki.js            Term lookup: Wikidata / Wikipedia APIs + AI guess + verification
   js/wiki-ui.js         Term lookup result list
-  wiki.html             Wiki quick look: zh / ja / en articles for one word (PC popup, Android "Wiki" icon, plain web)
+  wiki.html             Wiki quick look: zh / ja / en articles for one word (PC popup, the Android app's Wiki button, plain web)
   js/wiki-page.js       Wiki quick look logic
   js/wiki-reader.js     Cleans Wikipedia article HTML into a reading view (images off until clicked)
   css/wiki.css          Wiki quick look styles
@@ -134,7 +134,7 @@ Self-test (for development; briefly opens windows and simulates keystrokes): `Au
 
 ## Wiki quick look (维基速查)
 
-For "what is this called in the other language?" and "let me show you the Wikipedia page". `wiki.html` opens from the PC popup (`Alt+K`, or the global `Alt+S`), from the Android app's separate **Wiki** icon, or as a normal web page (`wiki.html#q=word`).
+For "what is this called in the other language?" and "let me show you the Wikipedia page". `wiki.html` opens from the PC popup (`Alt+K`, or the global `Alt+S`), from the **Wiki** button at the bottom of the Android app, or as a normal web page (`wiki.html#q=word`).
 
 - **Finding the articles**: type a word in Chinese, Japanese or English and press Enter. It first looks the word up as a title on the matching Wikipedia (Chinese for kanji-only input, then Japanese), following redirects and simplified / traditional differences, and gets the other languages' titles from the same request (`prop=langlinks`). Example: 边际效应 → redirect → 边际效用 · 限界効用 · Marginal utility. That article opens directly.
 - **When it's not clear what you mean**, it shows a list of candidates first and lets you pick (each with its zh · ja · en names and a one-line description; `↑` / `↓` + `Enter` on the keyboard):
@@ -194,9 +194,11 @@ There is a single screen with two states:
 5. Back key: results → typing → close.
 6. Gear → Settings; the history icon is in the settings page's top bar. **Export** opens Android's "Save as" (pick e.g. Downloads); **Import** opens the file picker. The app's history lives only inside the app and is deleted on uninstall, so export it now and then. Text you typed is kept when you go to Settings and come back.
 
-The app also registers a **lang-helper** entry in the text-selection menu (PROCESS_TEXT), but some phones (e.g. HyperOS) don't show third-party entries there.
+The app also registers a **lang-helper** entry in the text-selection menu (PROCESS_TEXT), but some phones (e.g. HyperOS) don't show third-party entries there. Opened that way it is a **half-screen window**: a transparent window (`SelectActivity`) where the card takes the top of the screen and slides down from the top; the app you were in stays visible below, and tapping it closes lang-helper. From the launcher icon it is full screen as before.
 
-**Wiki** (Wiki quick look) is a second launcher icon from the same APK (a small black Times New Roman "W" on white, kept small so round icon masks don't clip it), so you know you're looking something up on Wikipedia rather than translating. It is a separate entry in Recents and opens `wiki.html` full screen (small windows work too); the text-selection menu also gets a **Wiki** entry. Inside: type or paste a word, switch 中 / 日 / 英, 全文 for the full text without images, A / **A** for text size; Back goes from full text to summary, then closes. It shares settings with lang-helper and needs no API key. The icon arrives with the next APK build (triggered by the `android/` changes); after that, changes to the page itself arrive without reinstalling.
+The polish result's **对比** (compare) button shows / hides what changed against the original (it used to be labelled 改动 with a ± icon, which was easy to confuse with 替换 / Replace). The PC popup and the web app use the same icon.
+
+**Wiki** (Wiki quick look) is the third big button next to 翻译 / 润色: it opens `wiki.html` in the same window with the text from the box. Inside: type or paste a word, switch 中 / 日 / 英, 全文 for the full text without images, A / **A** for text size; Back goes from full text to summary, then back to the translate screen (your text is still there). It needs no API key. (For a while it was a separate launcher icon; it's one app again, so the APK has a single icon and a single text-selection entry.)
 
 The app itself is just a window with a WebView that opens `https://lang-helper.github.io/lang-helper/sheet.html`. **Web changes don't need a reinstall**: after a push, the next time you open it you get the new version. A new APK is only needed when something under `android/` changes.
 

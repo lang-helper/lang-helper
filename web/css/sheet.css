@@ -48,6 +48,21 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
   overflow: hidden;
 }
 
+/* 选中文字进来（安卓的 SelectActivity，透明窗口）：卡片只占上半屏，从上往下滑出来；
+   下面透明、露出原来的 App，点那里关闭。键盘弹出、窗口变矮时卡片至少 360px（不够就铺满） */
+html.half, html.half body { background: transparent; }
+.backdrop { display: none; }
+html.half .backdrop { display: block; position: fixed; inset: 0; }
+html.half .sheet {
+  inset: 0 0 auto 0;
+  height: max(58dvh, min(100dvh, 360px));
+  border-radius: 0 0 22px 22px;
+  box-shadow: 0 10px 32px rgb(0 0 0 / 0.45);
+  animation: drop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes drop { from { transform: translateY(-100%); } }
+@media (prefers-reduced-motion: reduce) { html.half .sheet { animation: none; } }
+
 /* 一个画面两种状态：输入（按钮）⇄ 结果（body.has-result：原文框缩小，按钮换成结果卡片） */
 body:not(.has-result) .only-result { display: none !important; }
 body.has-result .only-edit { display: none !important; }
@@ -136,7 +151,7 @@ body.has-result .sh-title { font-size: 19px; padding-left: 0; }
 .targets .tgt[aria-pressed="true"] { border-color: var(--dot-target); background: rgb(245 165 36 / 0.14); color: #ffd28a; font-weight: 600; }
 
 /* 翻译 / 润色 两个大按钮 */
-.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: none; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; flex: none; }
 .tile {
   display: flex;
   flex-direction: column;

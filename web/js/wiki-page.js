@@ -685,6 +685,13 @@ async function copyLink() {
 // ───────────────────────── 弹窗（AHK） ─────────────────────────
 
 /** 回到翻译弹窗。text 给了就带着这个词回去（mode：translate / polish） */
+// 手机页（sheet.html）底部的 Wiki 按钮进来的：返回时回到那一页
+const fromSheet = shell === 'android' && sessionStorage.getItem('lh.wikiFrom') === 'sheet';
+function toSheet() {
+  sessionStorage.removeItem('lh.wikiFrom');
+  location.replace('sheet.html');
+}
+
 // 不给 text：回到进来之前的样子（popup.js 跳过来时存在 lh.popupRestore 里）
 function toPopup(text, mode) {
   if (text != null) sessionStorage.setItem('lh.popupRestore', JSON.stringify({ text, mode, run: false }));
@@ -707,7 +714,7 @@ function bind() {
     shellKeyboard();
   });
   el.others.addEventListener('click', otherEntries);
-  el.back.addEventListener('click', () => toPopup());
+  el.back.addEventListener('click', () => (fromSheet ? toSheet() : toPopup()));
   el.close.addEventListener('click', () => sendToShell({ action: 'close' }));
 
   el.langs.addEventListener('click', (ev) => {
@@ -841,7 +848,14 @@ function bind() {
   }
 
   // 安卓返回键：先退回上一个条目 / 摘要，没有可退的就关闭
-  window.lhBack = () => (back() ? 'handled' : '');
+  window.lhBack = () => {
+    if (back()) return 'handled';
+    if (fromSheet) {
+      toSheet(); // 从手机页的 Wiki 按钮进来的：回到那一页（原文还在）
+      return 'handled';
+    }
+    return '';
+  };
 }
 
 function readHash() {
@@ -866,6 +880,7 @@ function init() {
   }
   if (shell === 'android') {
     document.body.classList.add('in-app');
+    if (fromSheet) el.back.hidden = false;
     el.close.hidden = false;
   }
   if (!matchMedia('(pointer: coarse)').matches) $('keys').hidden = false;

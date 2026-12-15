@@ -34,7 +34,8 @@ FAKE_ANDROID = """
     sessionStorage.setItem('lh.fakeInit', JSON.stringify({
       text: sp.get('text') || '',
       readonly: sp.get('readonly') !== '0',
-      source: sp.get('text') ? 'select' : 'launcher'
+      source: sp.get('text') ? 'select' : 'launcher',
+      window: sp.get('window') || 'full'  // half = 选中文字进来的透明半屏窗口（SelectActivity）
     }));
   }
   var log = (window.__android = JSON.parse(sessionStorage.getItem('lh.fakeLog') || '[]'));
@@ -171,7 +172,7 @@ class Handler(SimpleHTTPRequestHandler):
             "theme": q.get("theme", "dark"),
             "mode": q.get("mode", "ja"),
         }
-        nxt = {k: q[k] for k in ("shell", "text", "pmode", "gap", "run", "ds", "readonly") if q.get(k)}
+        nxt = {k: q[k] for k in ("shell", "text", "pmode", "gap", "run", "ds", "readonly", "window") if q.get(k)}
         page_reset = "sessionStorage.removeItem('lh.fakeInit');sessionStorage.removeItem('lh.fakeLog');"
         path = q.get("next", "/")
         if not path.startswith("/") or path.startswith("//"):

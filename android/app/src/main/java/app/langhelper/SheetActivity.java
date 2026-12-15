@@ -62,7 +62,8 @@ public class SheetActivity extends Activity {
         initial = buildInitial(getIntent());
 
         web = new WebView(this);
-        web.setBackgroundColor(getColor(R.color.sheet_bg)); // 加载完之前也是深灰，不闪白
+        // 加载完之前也是深灰，不闪白。半屏窗口（SelectActivity）是透明的：网页只画上半屏
+        web.setBackgroundColor(halfWindow() ? android.graphics.Color.TRANSPARENT : getColor(R.color.sheet_bg));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true); // localStorage（设置、API key）
@@ -79,9 +80,14 @@ public class SheetActivity extends Activity {
         web.loadUrl(startUrl());
     }
 
-    /** 打开哪一页。WikiActivity（「维基速查」图标）改成 wiki.html */
+    /** 打开哪一页 */
     protected String startUrl() {
         return BuildConfig.SHEET_URL;
+    }
+
+    /** 透明的半屏窗口（选中文字进来的 SelectActivity）。网页从 getInitial() 的 "window" 知道该怎么画 */
+    protected boolean halfWindow() {
+        return false;
     }
 
     /** 选中文字进来的：带着文字；能不能「替换」要看来源 App 是不是在等结果、文字是不是只读 */
@@ -96,6 +102,7 @@ public class SheetActivity extends Activity {
             o.put("text", text == null ? "" : text.toString());
             o.put("readonly", readonly);
             o.put("source", fromSelect ? "select" : "launcher");
+            o.put("window", halfWindow() ? "half" : "full");
         } catch (JSONException ignored) {
             // 不会发生
         }

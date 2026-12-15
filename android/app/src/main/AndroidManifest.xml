@@ -13,9 +13,10 @@
         android:theme="@style/Theme.Sheet">
 
         <!--
-          一个全屏窗口（小窗里也能用，改变小窗大小时不会重新加载），两个入口：
-          1) 桌面图标 / 悬浮球（空的输入框）
-          2) 选中文字 → 菜单里的「lang-helper」（PROCESS_TEXT；部分手机的菜单里不显示）。能改的输入框里还会显示「替换」。
+          两个入口，同一个网页（sheet.html；Wiki 是页面底部的一个按钮）：
+          1) 桌面图标 / 悬浮球 → SheetActivity：全屏窗口（小窗里也能用，改变小窗大小时不会重新加载），空的输入框
+          2) 选中文字 → 菜单里的「lang-helper」（PROCESS_TEXT；部分手机的菜单里不显示）→ SelectActivity：
+             透明窗口，卡片只占上半屏、从上往下滑出来，点下面露出来的地方关闭。能改的输入框里还会显示「替换」。
         -->
         <activity
             android:name=".SheetActivity"
@@ -27,32 +28,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter android:label="@string/menu_label">
-                <action android:name="android.intent.action.PROCESS_TEXT" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
         </activity>
 
-        <!--
-          「Wiki」（wiki 速查）：桌面上单独一个图标（白底黑色的 W；taskAffinity 不同，最近任务里也是单独一项），打开 wiki.html。
-          选中文字 → 菜单里的「Wiki」也进这里。
-        -->
         <activity
-            android:name=".WikiActivity"
+            android:name=".SelectActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
             android:exported="true"
-            android:icon="@mipmap/ic_wiki"
-            android:label="@string/wiki_name"
             android:resizeableActivity="true"
-            android:roundIcon="@mipmap/ic_wiki"
-            android:taskAffinity="app.langhelper.wiki"
+            android:theme="@style/Theme.Sheet.Popup"
             android:windowSoftInputMode="adjustResize|stateHidden">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter android:label="@string/wiki_menu_label">
+            <intent-filter android:label="@string/menu_label">
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
