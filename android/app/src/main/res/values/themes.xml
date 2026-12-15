@@ -11,13 +11,13 @@
     </style>
 
     <!--
-      选中文字进来的半屏窗口（SelectActivity）：窗口透明，网页只在上半屏画卡片，下面露出原来的 App。
-      状态栏和卡片同色（卡片从屏幕顶上接下来），导航栏透明。
+      选中文字进来的半屏窗口（SelectActivity）：窗口透明，网页只在下半屏画卡片，上面露出原来的 App。
+      导航栏和卡片同色（卡片从屏幕底下接上来），状态栏透明。
     -->
     <style name="Theme.Sheet.Popup" parent="Theme.Sheet">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">false</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
     </style>
 </resources>

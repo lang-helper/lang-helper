@@ -29,8 +29,8 @@ const $ = (id) => document.getElementById(id);
 
 const ICON = {
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
-  replace: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h12l-3-3M20 16H8l3 3"/></svg>',
-  diff: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M12 4.5v15M6.5 9h3M6.5 12.5h3M14.5 9h3M14.5 12.5h3"/></svg>', // 对比原文（左右两栏）
+  replace: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="13.5" width="17" height="7" rx="2"/><path d="M12 3v8M8.5 7.5L12 11l3.5-3.5"/></svg>', // 箭头落进输入框 = 放回原文的地方
+  diff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v8M8 8h8M8 18h8"/></svg>',
   fold: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
   mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
 };
@@ -409,7 +409,7 @@ async function runDeepSeek(text, src, tgt, mode, signal, replaceNode) {
     };
     paint();
     if (ops) {
-      const t = iconButton(ICON.diff, '对比原文：标出改了哪里（再点一次隐藏）');
+      const t = iconButton(ICON.diff, '显示 / 隐藏改动');
       t.setAttribute('aria-pressed', String(showDiff));
       t.addEventListener('click', () => {
         showDiff = !showDiff;
