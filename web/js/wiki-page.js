@@ -10,7 +10,7 @@
 // 按键：Enter 查询 · Tab / Shift+Tab 换语言 · Alt+1/2/3 中/日/英 · Alt+F 全文⇄摘要 · Alt+I 图片
 //       Alt+C 复制条目名 · Alt+L 复制链接 · Alt+O 在维基百科打开 · Alt+← 返回 · Esc 返回 / 收起
 
-import { loadPoke, findPoke, pokeMore, pokeDetail } from './poke.js';
+import { loadPoke, findPoke, pokeMore, pokeDetail, isPokeName } from './poke.js';
 import { getSettings, saveSettings } from './settings.js';
 import {
   WIKI_LANGS,
@@ -128,9 +128,9 @@ function setHash() {
   const a = current();
   const parts = [];
   if (state.q) parts.push('q=' + encodeURIComponent(state.q));
-  if (state.site === 'poke') parts.push('src=poke');
+  parts.push('src=' + state.site);
   if (a && state.lang) parts.push('lang=' + state.lang);
-  if (a?.id && state.list.length > 1) parts.push('id=' + a.id);
+  if (state.site === 'wiki' && a?.id && state.list.length > 1) parts.push('id=' + a.id);
   history.replaceState(null, '', location.pathname + location.search + (parts.length ? '#' + parts.join('&') : ''));
 }
 
@@ -752,8 +752,12 @@ function toPopup(text, mode) {
 // ───────────────────────── 绑定 ─────────────────────────
 
 
+let choosingSource = false;
 function switchSource(site) {
-  if (state.site === site) return;
+  if (state.site === site) {
+    if (choosingSource) search(el.q.value);
+    return;
+  }
   state.site = site; saveSettings({ wikiSource: site });
   search(el.q.value);
 }
@@ -797,11 +801,44 @@ function openPoke(article) {
   select(0);
 }
 
+const pokeImages = new Map();
 function renderPoke(a) {
   el.poke.hidden = !a.poke; el.poke.replaceChildren();
   if (!a.poke) return;
   const p = a.poke, d = a.pokeDetail, l = state.lang, w = POKE_WORDS[l];
-  const line = (label, value) => { const row = make('div','wk-poke-line'); row.append(make('strong',null,label), value instanceof Node ? value : document.createTextNode(String(value))); el.poke.append(row); };
+  let target = el.poke;
+  if (p.type === 'pokemon') {
+    const head = make('div', 'wk-poke-head');
+    target = make('div', 'wk-poke-info');
+    head.append(target);
+    let img = pokeImages.get(p.num);
+    if (!img) {
+      img = document.createElement('img');
+      img.className = 'wk-poke-art';
+      img.width = 475;
+      img.height = 475;
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => {
+        img.dataset.failed = '1';
+        img.parentElement?.classList.remove('has-art');
+        img.remove();
+      });
+      img.src = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/' + p.num + '.png';
+      pokeImages.set(p.num, img);
+    }
+    img.alt = a.labels[l] || a.labels.en || '';
+    if (!img.dataset.failed) {
+      head.classList.add('has-art');
+      head.append(img);
+    }
+    el.poke.append(head);
+  }
+  const line = (label, value) => {
+    const row = make('div','wk-poke-line');
+    row.append(make('strong',null,label), value instanceof Node ? value : document.createTextNode(String(value)));
+    target.append(row);
+  };
   if (p.type === 'pokemon') line('No.', String(p.num).padStart(4,'0'));
   if (p.types.length) {
     const types = make('span','wk-types');
@@ -813,6 +850,7 @@ function renderPoke(a) {
     if (p.type === 'pokemon') {
       if (d.genus[l]) line(w.category, d.genus[l]);
       if (d.abilities.length) { const box = make('span','wk-abilities'); for (const x of d.abilities) { const b = actionButton((x.article.labels[l] || x.article.labels.en) + (x.hidden ? ' (' + w.hidden + ')' : ''), () => { state.stack.push(snapshot()); state.q = x.article.labels[l] || x.article.labels.en; el.q.value = state.q; openPoke(x.article); window.scrollTo({ top: 0 }); }); box.append(b); } line(w.ability, box); }
+      target = el.poke;
       const box = make('div','wk-stats'); d.stats.forEach((n,i) => { const row = make('div','wk-stat'); const bar = document.createElement('meter'); bar.min = 0; bar.max = 255; bar.value = n; row.append(make('span',null,w.stats[i]), make('span',null,String(n)), bar); box.append(row); }); el.poke.append(box); line(w.total, d.stats.reduce((x,y) => x+y,0));
     }
     if (d.flavor[l]) el.poke.append(make('p','wk-poke-flavor',d.flavor[l]));
@@ -821,7 +859,13 @@ function renderPoke(a) {
 
 function bind() {
   document.querySelectorAll('[data-source]').forEach((b) => b.addEventListener('click', () => switchSource(b.dataset.source)));
-  el.q.addEventListener('input', (e) => { if (!e.isComposing) livePoke(); });
+  el.q.addEventListener('input', (e) => {
+    if (choosingSource) {
+      state.seq++;
+      setStatus('');
+    }
+    if (!e.isComposing) livePoke();
+  });
   el.q.addEventListener('compositionend', livePoke);
   el.q.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
@@ -983,7 +1027,7 @@ function bind() {
 
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
-  return { site: p.get('src') === 'poke' ? 'poke' : '', q: p.get('q') || '', lang: p.get('lang') || '', id: p.get('id') || '' };
+  return { site: ['wiki', 'poke'].includes(p.get('src')) ? p.get('src') : '', q: p.get('q') || '', lang: p.get('lang') || '', id: p.get('id') || '' };
 }
 
 function init() {
@@ -1010,7 +1054,8 @@ function init() {
 
   // 文字从哪来：网址 # 后面 > 安卓选中的文字 > 空
   let { q, lang, id, site } = readHash();
-  if (site) state.site = site;
+  if (id) state.site = 'wiki';
+  else if (site) state.site = site;
   if (!q && shell === 'android') {
     try {
       q = JSON.parse(window.AndroidBridge.getInitial() || '{}').text || '';
@@ -1023,12 +1068,27 @@ function init() {
   try {
     const p = JSON.parse(sessionStorage.getItem('lh.wikiPrefetch') || 'null');
     sessionStorage.removeItem('lh.wikiPrefetch');
-    if (p && p.q === q.trim()) { prefetched = p.res; state.site = 'wiki'; }
+    if (p && p.q === q.trim()) prefetched = p.res;
   } catch {
     /* ignore */
   }
+  el.q.value = q;
+  const shown = el.q.value; // 单行输入框会去掉换行，和 q 可能不一样
   render();
-  if (q) search(q, { prefetched, lang, id });
+  if (q && !site && !id) {
+    const seq = state.seq;
+    const initialSite = state.site;
+    choosingSource = true;
+    setStatus('查找中…', 'busy');
+    isPokeName(q).then((matched) => {
+      choosingSource = false;
+      if (seq !== state.seq || el.q.value !== shown || state.site !== initialSite) return;
+      state.site = matched ? 'poke' : 'wiki';
+      search(q, { prefetched: state.site === 'wiki' ? prefetched : null, lang, id });
+    });
+  } else if (q) {
+    search(q, { prefetched: state.site === 'wiki' ? prefetched : null, lang, id });
+  }
   if (!q || shell === 'ahk') {
     el.q.focus({ preventScroll: true }); // PC 弹窗里光标总在输入框（打字就是换个词查）
     if (!q) shellKeyboard();

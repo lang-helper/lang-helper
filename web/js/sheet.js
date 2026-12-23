@@ -14,6 +14,7 @@
 //   copy(text) / paste() → 剪贴板文字 / showKeyboard()
 //   返回键：壳调用 window.lhBack()
 
+import { isPokeName } from './poke.js';
 import { getSettings, saveSettings } from './settings.js';
 import { MODES, PROMPT_VERSION, buildMessages } from './prompts.js';
 import { streamChat } from './llm.js';
@@ -572,11 +573,29 @@ function startLazy() {
 
 // ───────────────────────── 初始化 ─────────────────────────
 
+/** 原文正好是宝可梦 / 招式 / 特性的名字时，Wiki 按钮显示「宝可梦」，点了直接查宝可梦 */
+let pokeTimer;
+let pokeSeq = 0;
+let confirmedPoke = '';
+function updateWikiLabel() {
+  const text = el.src.value;
+  const seq = ++pokeSeq;
+  confirmedPoke = ''; // 按钮上的字等有结果再换，免得打字时一直闪
+  clearTimeout(pokeTimer);
+  pokeTimer = setTimeout(async () => {
+    const matched = await isPokeName(text);
+    if (seq !== pokeSeq || el.src.value !== text) return;
+    confirmedPoke = matched ? text : '';
+    $('wiki').querySelector('span').textContent = matched ? '宝可梦' : 'Wiki';
+  }, 150);
+}
+
 /** Wiki 按钮：用原文去 wiki 速查（同一个窗口；那边的返回键 / ‹ 回到这里，原文还在） */
 function openWiki() {
   const text = el.src.value.trim().slice(0, 200);
   sessionStorage.setItem('lh.wikiFrom', 'sheet');
-  location.replace('wiki.html' + (text ? '#q=' + encodeURIComponent(text) : ''));
+  const src = confirmedPoke && confirmedPoke === el.src.value ? '&src=poke' : '';
+  location.replace('wiki.html' + (text ? '#q=' + encodeURIComponent(text) + src : ''));
 }
 
 function init() {
@@ -588,6 +607,7 @@ function init() {
   $('backdrop').addEventListener('click', closeSheet);
   state.readonly = init.readonly !== false;
   el.src.value = restoreDraft(init.text || '');
+  updateWikiLabel();
   renderChoose();
   // 进设置 / 历史页之前（以及每次打字）记下草稿，回来时还在
   const keepDraft = () => saveDraft(init.text || '');
@@ -605,6 +625,7 @@ function init() {
   el.src.addEventListener('focus', () => setResultMode(false));
   el.src.addEventListener('click', () => setResultMode(false));
   el.src.addEventListener('input', () => {
+    updateWikiLabel();
     state.srcOverride = null;
     renderChoose();
   });
@@ -618,6 +639,7 @@ function init() {
   $('clear').addEventListener('click', () => {
     setResultMode(false);
     el.src.value = '';
+    updateWikiLabel();
     state.srcOverride = null;
     renderChoose();
     el.src.focus();
@@ -628,6 +650,7 @@ function init() {
       const t = shellPaste() ?? (await navigator.clipboard.readText());
       if (t) {
         el.src.value = t;
+        updateWikiLabel();
         renderChoose();
       }
     } catch {

@@ -624,7 +624,7 @@ function openWiki(text, lang, id) {
   if (q && state.wiki?.q === q) sessionStorage.setItem('lh.wikiPrefetch', JSON.stringify(state.wiki));
   else sessionStorage.removeItem('lh.wikiPrefetch');
   cancel();
-  const hash = q ? `#q=${encodeURIComponent(q)}${lang ? '&lang=' + lang : ''}${id ? '&id=' + id : ''}` : '';
+  const hash = q ? `#q=${encodeURIComponent(q)}${lang ? '&src=wiki&lang=' + lang : ''}${id ? '&id=' + id : ''}` : '';
   location.replace('wiki.html' + hash);
 }
 

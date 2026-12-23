@@ -1,5 +1,5 @@
 // 名词查询自测：依次（串行，避免被限流）跑几个查询，把结果写到页面上。
-import { loadPoke, findPoke, pokeMore } from '../js/poke.js';
+import { loadPoke, findPoke, pokeMore, isPokeName } from '../js/poke.js';
 import { searchTerms, getJaSummary, guessTerms } from '../js/wiki.js';
 
 const out = document.getElementById('out');
@@ -16,6 +16,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   try {
+    for (const [q, expected] of [['皮卡丘', true], ['ピカチュウ', true], ['Pikachu', true], ['静电', true], ['10万伏特', true], ['thunderblot', false], ['', false], ['皮卡丘\n', true], ['皮卡丘\n雷丘', false], ['x'.repeat(61), false]]) {
+      log('POKE 名称判断 ' + JSON.stringify(q) + ': ' + ((await isPokeName(q)) === expected ? 'PASS' : 'FAIL'));
+    }
     await loadPoke();
     const checks = [['皮卡丘','Pikachu'], ['ピカチュウ','Pikachu'], ['pikachu','Pikachu'], ['10万伏特','Thunderbolt'], ['十萬伏特','Thunderbolt'], ['10まんボルト','Thunderbolt'], ['thunder','Thunderbolt'], ['伏特','Thunderbolt'], ['皮丘','Pikachu'], ['thunderblot','Thunderbolt'], ['静电','Static'], ['static','Static']];
     for (const [q, expected] of checks) {

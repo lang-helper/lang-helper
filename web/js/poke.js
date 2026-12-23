@@ -85,6 +85,17 @@ export function findPoke(q, { limit = 20, more = false } = {}) {
   } else rows = rank === 0 ? rows.filter((x) => x.rank === 0) : rank <= 2 ? rows.filter((x) => x.rank <= 2) : rows.filter((x) => x.rank >= 3);
   return { list: rows.slice(0, limit).map((x) => x.article), kind: rank === 0 ? 'title' : rank <= 2 ? 'partial' : 'fuzzy' };
 }
+/** 是不是某个宝可梦 / 招式 / 特性的全名（中日英）；用来决定 Wiki 先查哪边 */
+export async function isPokeName(q) {
+  q = String(q || '').trim(); // 选中的文字末尾常带换行
+  if (!q || /[\r\n]/.test(q) || q.length > 60) return false;
+  try {
+    await loadPoke();
+    return findPoke(q).kind === 'title';
+  } catch {
+    return false;
+  }
+}
 export function pokeMore(q, options = {}) { return findPoke(q, { ...options, more: true }).list; }
 export function attachPoke(article) {
   if (!entries || !article) return article;

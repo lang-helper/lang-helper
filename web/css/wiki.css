@@ -365,10 +365,14 @@ body.in-popup .wk-sources button { min-height: 30px; font-size: 13px; }
 
 /* ───── 宝可梦数据卡 ───── */
 .wk-poke { margin: 12px 0 16px; padding: 0 0 14px; border-bottom: 1px solid var(--line); }
+.wk-poke-head.has-art { display: grid; grid-template-columns: minmax(0, 1fr) clamp(104px, 34%, 168px); gap: 8px; align-items: start; }
+.wk-poke-info { min-width: 0; }
+.wk-poke-head.has-art .wk-poke-line { grid-template-columns: 4.8em minmax(0, 1fr); gap: 6px; overflow-wrap: anywhere; }
+.wk-poke-art { display: block; width: 100%; height: auto; aspect-ratio: 1; }
 .wk-poke-line { display: grid; grid-template-columns: 6em 1fr; gap: 12px; padding: 4px 0; font-size: 15px; }
 .wk-poke-line strong { color: var(--muted); font-weight: 400; }
 .wk-types, .wk-abilities { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.wk-abilities button { padding: 0; }
+.wk-abilities button { padding: 0; text-align: left; }
 .wk-type { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .wk-type::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--type-color, var(--muted)); }
 .wk-type[data-type="0"] { --type-color: #9a9a76; }
