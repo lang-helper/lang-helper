@@ -1,10 +1,15 @@
 // 名词查询：Wikidata / Wikipedia 为主，LLM 为辅。
 // 所有接口都支持浏览器直接调用（origin=*），不需要 key。
 
+import { loadPoke, findPoke, attachPoke } from './poke.js';
 import { detectLang } from './detect.js';
 import { streamChat, LLMError } from './llm.js';
 
 const WD = 'https://www.wikidata.org/w/api.php';
+export const SITES = {
+  wiki: { zh: 'https://zh.wikipedia.org/w/api.php', ja: 'https://ja.wikipedia.org/w/api.php', en: 'https://en.wikipedia.org/w/api.php' },
+  poke: { zh: 'https://wiki.52poke.com/api.php', ja: 'https://wiki.pokemonwiki.com/w/api.php', en: 'https://bulbapedia.bulbagarden.net/w/api.php' },
+};
 const HEADERS = { Accept: 'application/json' };
 
 function apiUrl(base, params) {
@@ -15,8 +20,7 @@ function apiUrl(base, params) {
 
 // Wikimedia 限速：浏览器请求每分钟 200 次、并发不超过 3。
 // 这里一律串行发请求；被限速（429）后进入冷却，冷却期内直接报错，不再打扰服务器。
-let coolUntil = 0;
-let coolStep = 0;
+const cooldowns = new Map();
 
 export class RateLimitError extends Error {
   constructor(waitMs) {
@@ -27,17 +31,20 @@ export class RateLimitError extends Error {
 }
 
 async function getJson(url, signal, headers) {
+  const host = new URL(url).host;
+  const cool = cooldowns.get(host) || { until: 0, step: 0 };
   const now = Date.now();
-  if (now < coolUntil) throw new RateLimitError(coolUntil - now);
+  if (now < cool.until) throw new RateLimitError(cool.until - now);
   const res = await fetch(url, { signal, headers: { ...HEADERS, ...headers }, referrerPolicy: 'no-referrer' });
   if (res.status === 429) {
-    coolStep = Math.min(coolStep + 1, 4);
-    const wait = 5000 * 2 ** (coolStep - 1); // 5s, 10s, 20s, 40s
-    coolUntil = Date.now() + wait;
+    cool.step = Math.min(cool.step + 1, 4);
+    const wait = 5000 * 2 ** (cool.step - 1); // 5s, 10s, 20s, 40s
+    cool.until = Date.now() + wait;
+    cooldowns.set(host, cool);
     throw new RateLimitError(wait);
   }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  coolStep = 0;
+  cooldowns.delete(host);
   return res.json();
 }
 
@@ -175,7 +182,11 @@ export async function getJaSummary(title, { signal } = {}) {
 }
 
 /** 条目网址。中文用 /zh-cn/（简体显示） */
-export function wikiUrl(lang, title) {
+export function wikiUrl(lang, title, site = 'wiki') {
+  if (site === 'poke') {
+    const base = { zh: 'https://wiki.52poke.com/zh-hans/', ja: 'https://wiki.pokemonwiki.com/wiki/', en: 'https://bulbapedia.bulbagarden.net/wiki/' }[lang];
+    return base + encodeURIComponent(title.replace(/ /g, '_'));
+  }
   return `https://${lang}.wikipedia.org/${lang === 'zh' ? 'zh-cn' : 'wiki'}/${encodeURIComponent(title.replace(/ /g, '_'))}`;
 }
 
@@ -306,7 +317,7 @@ function remember(map, key, value, max) {
  * 例：zh「边际效应」→ 重定向到「边际效用」→ ja「限界効用」、en「Marginal utility」
  * @returns {Promise<null | {disambig: true} | Article>}
  */
-async function exactTitle(wiki, title, signal) {
+export async function exactTitle(wiki, title, signal, site = 'wiki') {
   const params = {
     action: 'query',
     formatversion: 2,
@@ -317,8 +328,9 @@ async function exactTitle(wiki, title, signal) {
     ppprop: 'wikibase_item|disambiguation',
     lllimit: 'max',
   };
-  if (wiki === 'zh') params.variant = 'zh-cn';
-  const j = await getJson(apiUrl(`https://${wiki}.wikipedia.org/w/api.php`, params), signal);
+  if (wiki === 'zh') params.variant = site === 'poke' ? 'zh-hans' : 'zh-cn';
+  if (site === 'poke') { delete params.ppprop; params.prop = 'langlinks'; }
+  const j = await getJson(apiUrl(SITES[site][wiki], params), signal);
   const p = j.query?.pages?.[0];
   if (!p || p.missing || p.invalid || p.ns !== 0) return null;
   if (p.pageprops && 'disambiguation' in p.pageprops) return { disambig: true, wiki, title: p.title };
@@ -326,12 +338,12 @@ async function exactTitle(wiki, title, signal) {
   if (redirect?.tofragment) {
     // 重定向到别的条目里的一节（例：米立龙 → 第九世代宝可梦列表#米立龍）：那个页面和它的其他语言版都是整个列表，
     // 只留下这个重定向标题，显示时只取那一节（getSummary / getArticle）
-    return { id: '', wiki, section: true, links: { [wiki]: redirect.from }, labels: { [wiki]: redirect.tofragment }, desc: '', via: '' };
+    return { site, id: '', wiki, section: true, links: { [wiki]: redirect.from }, labels: { [wiki]: redirect.tofragment }, desc: '', via: '' };
   }
   const links = { [wiki]: p.title };
   for (const l of p.langlinks || []) if (WIKI_LANGS.includes(l.lang) && !links[l.lang]) links[l.lang] = l.title;
   return {
-    id: p.pageprops?.wikibase_item || '',
+    site, id: p.pageprops?.wikibase_item || '',
     links,
     labels: Object.fromEntries(Object.entries(links).map(([l, t]) => [l, stripDisambig(t)])),
     desc: '',
@@ -493,19 +505,33 @@ export async function guessArticles(text, { signal } = {}) {
 }
 
 /** 点了正文里的链接：按标题打开这个条目，顺便拿到其他语言的对应标题 */
-export async function articleByTitle(lang, title, { signal } = {}) {
-  const key = `${lang}:${title}`;
+export async function articleByTitle(lang, title, { signal, site = 'wiki' } = {}) {
+  const key = `${site}:${lang}:${title}`;
   if (findCache.has(key)) return findCache.get(key);
-  const hit = await exactTitle(lang, title, signal);
+  const hit = await exactTitle(lang, title, signal, site);
   if (!hit || hit.disambig) return remember(findCache, key, { list: [], kind: hit ? 'disambig' : 'search' }, 100);
-  return remember(findCache, key, { list: [hit], kind: 'title' }, 100);
+  return remember(findCache, key, { list: [site === 'poke' ? attachPoke(hit) : hit], kind: 'title' }, 100);
 }
 
 const sumCache = new Map();
 
 /** 摘要卡片：标题、一句话简介、开头一段、缩略图 */
-export async function getSummary(lang, title, { signal } = {}) {
-  const key = `${lang}:${title}`;
+export async function getSummary(lang, title, { signal, site = 'wiki' } = {}) {
+  const key = `${site}:${lang}:${title}`;
+  if (site === 'poke') {
+    if (lang === 'zh') return { extract: '神奇宝贝百科不开放正文读取', url: wikiUrl(lang, title, site) };
+    if (sumCache.has(key)) return sumCache.get(key);
+    const j = await parse(lang, { page: title, section: 0, prop: 'text', redirects: 1 }, signal, site);
+    if (j.parse?.redirects?.[0]?.tofragment) {
+      const sec = await sectionOf(lang, title, signal, site);
+      if (sec) return remember(sumCache, key, await sectionSummary(lang, title, sec, signal, site), 60);
+    }
+    const doc = parseWikiHtml(j.parse?.text || '');
+    const paragraphs = [...doc.querySelectorAll('p')].filter((p) => !p.closest('table')).map((p) => p.textContent.replace(/\[\d+\]/g, '').trim()).filter((t) => t && !/[:：]$/.test(t)).slice(0, 3);
+    const img = [...doc.querySelectorAll('img[src]')].find((x) => Number(x.getAttribute('width')) >= 100);
+    let thumb = img?.getAttribute('src') || ''; if (thumb.startsWith('//')) thumb = 'https:' + thumb;
+    return remember(sumCache, key, { extract: paragraphs.join('\n').slice(0, 400), thumb, url: wikiUrl(lang, title, site) }, 60);
+  }
   if (sumCache.has(key)) return sumCache.get(key);
   const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`;
   let j;
@@ -540,8 +566,16 @@ const artCache = new Map();
 
 /** 全文（MediaWiki 解析好的 HTML，中文转成简体）。插进页面之前要先用 wiki-reader.js 清理。
  *  标题是「重定向到某一节」时只取那一节。 */
-export async function getArticle(lang, title, { signal } = {}) {
-  const key = `${lang}:${title}`;
+export async function getArticle(lang, title, { signal, site = 'wiki' } = {}) {
+  const key = `${site}:${lang}:${title}`;
+  if (site === 'poke') {
+    if (lang === 'zh') throw new Error('神奇宝贝百科不开放正文读取');
+    if (artCache.has(key)) return artCache.get(key);
+    const j = await parse(lang, { page: title, prop: 'text|sections', redirects: 1 }, signal, site);
+    const sec = findSection(j.parse);
+    if (sec?.index) return remember(artCache, key, await parseSection(lang, sec, signal, site), 8);
+    return remember(artCache, key, { title: j.parse.title, html: (sec && excerpt(j.parse.text, sec.anchor)) || j.parse.text }, 8);
+  }
   if (artCache.has(key)) return artCache.get(key);
   const known = secCache.get(key); // 摘要那边已经查过是某一节，就不用先取整页
   if (known?.index) return remember(artCache, key, await parseSection(lang, known, signal), 8);
@@ -559,10 +593,10 @@ export async function getArticle(lang, title, { signal } = {}) {
 // index 为空：锚点不在标题上，而在表格的一行或一段文字里（中文、英文的宝可梦列表就是一张大表）
 const secCache = new Map();
 
-async function parse(lang, params, signal) {
+async function parse(lang, params, signal, site = 'wiki') {
   const p = { action: 'parse', formatversion: 2, disableeditsection: 1, disablelimitreport: 1, ...params };
-  if (lang === 'zh') p.variant = 'zh-cn';
-  const j = await getJson(apiUrl(`https://${lang}.wikipedia.org/w/api.php`, p), signal);
+  if (lang === 'zh') p.variant = site === 'poke' ? 'zh-hans' : 'zh-cn';
+  const j = await getJson(apiUrl(SITES[site][lang], p), signal);
   if (j.error) throw j.error.code === 'missingtitle' ? NOT_FOUND : new Error(j.error.info || j.error.code);
   return j;
 }
@@ -596,21 +630,21 @@ function excerpt(html, anchor) {
 }
 
 /** 这个标题是不是重定向到某一节（只取目录，请求很小） */
-async function sectionOf(lang, title, signal) {
-  const key = `${lang}:${title}`;
+async function sectionOf(lang, title, signal, site = 'wiki') {
+  const key = `${site}:${lang}:${title}`;
   if (secCache.has(key)) return secCache.get(key);
-  const j = await parse(lang, { page: title, prop: 'sections', redirects: 1 }, signal);
+  const j = await parse(lang, { page: title, prop: 'sections', redirects: 1 }, signal, site);
   return remember(secCache, key, findSection(j.parse), 100);
 }
 
-async function parseSection(lang, sec, signal) {
-  const j = await parse(lang, { page: sec.page, section: sec.index, prop: 'text' }, signal);
+async function parseSection(lang, sec, signal, site = 'wiki') {
+  const j = await parse(lang, { page: sec.page, section: sec.index, prop: 'text' }, signal, site);
   return { title: sec.page, html: j.parse.text };
 }
 
 /** 那一节的摘要：第一段文字 + 第一张图 */
-async function sectionSummary(lang, title, sec, signal) {
-  const art = await getArticle(lang, title, { signal });
+async function sectionSummary(lang, title, sec, signal, site = 'wiki') {
+  const art = await getArticle(lang, title, { signal, site });
   const doc = parseWikiHtml(art.html);
   const text = (n) => n.textContent.replace(/\[[^\]]{1,12}\]/g, '').replace(/\s+/g, ' ').trim();
   const para = [...doc.querySelectorAll('p')].find((p) => !p.closest('table') && text(p));
@@ -638,6 +672,30 @@ async function sectionSummary(lang, title, sec, signal) {
     description: `「${sec.page}」里的${row ? '一项' : '一节'}`,
     extract,
     thumb,
-    url: wikiUrl(lang, sec.page) + '#' + encodeURIComponent(String(sec.anchor).replace(/ /g, '_')),
+    url: wikiUrl(lang, sec.page, site) + '#' + encodeURIComponent(String(sec.anchor).replace(/ /g, '_')),
   };
+}
+
+// 先查本地名称表，其他条目再查三个站点。
+export async function pokeFind(q, { signal } = {}) {
+  await loadPoke();
+  const local = findPoke(q);
+  if (local.list.length) return local;
+  const lang = detectLang(q);
+  const langs = lang === 'han' ? ['zh', 'ja'] : [lang === 'ja' ? 'ja' : 'en'];
+  for (const l of langs) {
+    const hit = await exactTitle(l, q, signal, 'poke');
+    if (hit && !hit.disambig) return { list: [attachPoke(hit)], kind: 'title' };
+  }
+  for (const l of langs) {
+    const params = { action: 'query', formatversion: 2, generator: 'search', gsrsearch: q, gsrlimit: 8, prop: 'langlinks', lllimit: 'max' };
+    if (l === 'zh') { params.variant = 'zh-hans'; params.converttitles = 1; }
+    const j = await getJson(apiUrl(SITES.poke[l], params), signal);
+    const list = (j.query?.pages || []).filter((p) => p.ns === 0).sort((a,b) => a.index-b.index).map((p) => {
+      const links = { [l]: p.title }; for (const x of p.langlinks || []) if (WIKI_LANGS.includes(x.lang)) links[x.lang] = x.title;
+      return attachPoke({ site: 'poke', id: '', links, labels: Object.fromEntries(Object.entries(links).map(([k,v]) => [k,stripDisambig(v)])), desc: '', via: '' });
+    });
+    if (list.length) return { list, kind: 'search' };
+  }
+  return { list: [], kind: 'search' };
 }

@@ -148,6 +148,12 @@ For "what is this called in the other language?" and "let me show you the Wikipe
 - **Privacy**: the word is kept after `#` in the address (`wiki.html#q=…`), which browsers never send to the server. Images load only from Wikimedia (the page's CSP).
 - **Cost / limits**: free except "让 AI 猜". A lookup is usually 1 request plus up to 3 summaries; the full text is 1 more per language (the other two languages are prefetched while you read the full text). The same rate limits as term lookup apply (see below).
 
+### Pokémon source
+
+Use the source switch below the search box or press Alt+P. The local name table matches Chinese (simplified and traditional), Japanese and English names, including partial names and common typing errors. Press Enter to search the Pokémon wikis for other subjects.
+
+Chinese uses 神奇宝贝百科, Japanese uses ポケモンWiki and English uses Bulbapedia. 神奇宝贝百科 does not expose article text to anonymous readers, so its data card links to the original page instead. The card uses PokeAPI data, licensed under BSD-3-Clause; names and attributes are generated from the PokeAPI CSV dataset. Run `python dev/build-poke.py` to update `web/data/poke.json` when the dataset changes.
+
 ## Term lookup notes
 
 - Wikimedia APIs are rate-limited: 200 requests/minute for normal browsers, which everyday type-as-you-search never reaches. Each lookup usually sends 2 requests, one after the other; if rate-limited it waits a few seconds and retries.
@@ -233,7 +239,7 @@ Every APK must be signed with the same key so new versions install over the old 
 
 `Ctrl+Enter` run (in term lookup: AI guess) · `Esc` cancel / back · `Alt+1/2/3/4` switch mode · `Alt+C` copy result · `Alt+R` retry
 
-Wiki quick look: `Enter` search · `↑` / `↓` pick a candidate · `Alt+G` let AI guess · `Tab` / `Shift+Tab` or `Alt+1/2/3` switch language · `Alt+F` full text ⇄ summary · `Alt+I` images · `Alt+C` copy title · `Alt+L` copy link · `Alt+O` open on Wikipedia · `Esc` / `Alt+←` back
+Wiki quick look: `Alt+P` switch source · `Enter` search · `↑` / `↓` pick a candidate · `Alt+G` let AI guess · `Tab` / `Shift+Tab` or `Alt+1/2/3` switch language · `Alt+F` full text ⇄ summary · `Alt+I` images · `Alt+C` copy title · `Alt+L` copy link · `Alt+O` open on Wikipedia · `Esc` / `Alt+←` back
 
 ## Appearance
 

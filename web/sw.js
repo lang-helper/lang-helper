@@ -2,7 +2,7 @@
 // 以前是「先用缓存秒开、后台更新」，结果发布新版后要刷新两次才看得到，自用工具不划算。
 // 改了 SHELL 列表时把 VERSION 加一。
 
-const VERSION = 'v9';
+const VERSION = 'v10';
 const CACHE = 'lh-' + VERSION;
 const TIMEOUT_MS = 3000;
 const SHELL = [
@@ -20,6 +20,8 @@ const SHELL = [
   './js/settings.js',
   './js/theme.js',
   './js/wiki.js',
+  './js/poke.js',
+  './data/poke.json',
   './js/wiki-ui.js',
   './js/yandex.js',
   './js/google.js',

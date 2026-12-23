@@ -723,10 +723,10 @@ HandleSignal(action, hwnd) {
     }
 }
 
-; 用系统默认浏览器打开网址。网址是网页经窗口标题传过来的：只认维基百科 / Wikidata / 维基媒体的 https 网址，
+; 用系统默认浏览器打开网址。网址是网页经窗口标题传过来的：只认维基百科 / Wikidata / 维基媒体和宝可梦站点的 https 网址，
 ; 不能让网页借这里运行别的程序
 OpenUrl(url) {
-    if !RegExMatch(url, "i)^https://([a-z0-9-]+\.)*(wikipedia|wikidata|wikimedia)\.org(/[!-~]*)?$") || InStr(url, '"') {
+    if !RegExMatch(url, "i)^https://([a-z0-9-]+\.)*(?:(wikipedia|wikidata|wikimedia)\.org|52poke\.com|pokemonwiki\.com|bulbagarden\.net)(/[!-~]*)?$") || InStr(url, '"') {
         DebugLog("拒绝打开（不是维基的网址）：" url)
         return
     }

@@ -10,10 +10,13 @@
 // 按键：Enter 查询 · Tab / Shift+Tab 换语言 · Alt+1/2/3 中/日/英 · Alt+F 全文⇄摘要 · Alt+I 图片
 //       Alt+C 复制条目名 · Alt+L 复制链接 · Alt+O 在维基百科打开 · Alt+← 返回 · Esc 返回 / 收起
 
+import { loadPoke, findPoke, pokeMore, pokeDetail } from './poke.js';
 import { getSettings, saveSettings } from './settings.js';
 import {
   WIKI_LANGS,
   findArticles,
+  pokeFind,
+  exactTitle,
   moreArticles,
   guessArticles,
   articleByTitle,
@@ -38,6 +41,7 @@ const el = {
   title: $('title'),
   desc: $('desc'),
   summary: $('summary'),
+  poke: $('poke'),
   full: $('full'),
   idle: $('idle'),
   tools: $('tools'),
@@ -58,6 +62,7 @@ const shell = shellKind();
 
 const state = {
   q: '',
+  site: getSettings().wikiSource === 'poke' ? 'poke' : 'wiki',
   list: [], // 候选条目 [{id, links: {zh, ja, en}, labels, desc, via, ai?}]
   kind: '', // 候选从哪来：title（同名条目）| disambig（消歧义页的义项）| search（搜索）| more（「不是这个意思？」）| ai
   sel: -1, // 正在看第几个；-1 = 在候选列表里挑
@@ -123,6 +128,7 @@ function setHash() {
   const a = current();
   const parts = [];
   if (state.q) parts.push('q=' + encodeURIComponent(state.q));
+  if (state.site === 'poke') parts.push('src=poke');
   if (a && state.lang) parts.push('lang=' + state.lang);
   if (a?.id && state.list.length > 1) parts.push('id=' + a.id);
   history.replaceState(null, '', location.pathname + location.search + (parts.length ? '#' + parts.join('&') : ''));
@@ -156,6 +162,9 @@ const PICK = -1; // state.sel = PICK：在候选列表里挑
  */
 async function search(q, { prefetched, lang, id } = {}) {
   q = q.trim();
+  clearTimeout(inputTimer);
+  state.seq++;
+  state.pokeAlt = null;
   state.ctrl?.abort();
   state.fullCtrl?.abort();
   clearTimeout(state.retry);
@@ -176,15 +185,23 @@ async function search(q, { prefetched, lang, id } = {}) {
   const my = ++state.seq;
   const ctrl = new AbortController();
   state.ctrl = ctrl;
+  if (state.site === 'wiki') loadPoke().then(() => { if (state.seq !== my || state.site !== 'wiki') return; const r = findPoke(q); if (r.kind === 'title' && r.list.length) { state.pokeAlt = r.list[0]; render(); } }).catch(() => {});
   setStatus('查找中…', 'busy');
+  if (state.site === 'poke') {
+    loadPoke()
+      .then(() => {
+        if (my === state.seq && !findPoke(q).list.length) setStatus('名称表里没有，去宝可梦 wiki 找（可能要几秒）…', 'busy');
+      })
+      .catch(() => {});
+  }
   try {
-    const res = prefetched?.kind && prefetched.list ? prefetched : await findArticles(q, { signal: ctrl.signal });
+    const res = prefetched?.kind && prefetched.list ? prefetched : await (state.site === 'poke' ? pokeFind(q, { signal: ctrl.signal }) : findArticles(q, { signal: ctrl.signal }));
     if (my !== state.seq) return;
     state.list = res.list;
     state.kind = res.kind;
     const want = id ? res.list.findIndex((a) => a.id === id) : -1;
     if (want >= 0) select(want);
-    else if (res.list.length === 1) select(0);
+    else if (res.list.length === 1 && res.kind !== 'fuzzy') select(0);
     else showPicker();
   } catch (e) {
     if (my !== state.seq || isAbort(e)) return;
@@ -212,6 +229,8 @@ function showPicker() {
   const text = !n
     ? ''
     : {
+        partial: `名字里带「${q}」的：`,
+        fuzzy: '没有完全对上的，最接近的是：',
         disambig: `「${q}」有好几个意思（维基的消歧义页），选一个：`,
         search: `没有叫「${q}」的条目，下面是搜索结果，选一个：`,
         more: `「${q}」可能是：`,
@@ -244,9 +263,9 @@ function select(i) {
   render();
   const ctrl = state.ctrl && !state.ctrl.signal.aborted ? state.ctrl : (state.ctrl = new AbortController());
   // 当前语言先取，其余的跟着（最多同时 3 个请求，Wikimedia 允许）
-  const order = [state.lang, ...WIKI_LANGS.filter((l) => l !== state.lang)].filter((l) => a.links[l]);
+  const order = [state.lang, ...WIKI_LANGS.filter((l) => l !== state.lang)].filter((l) => a.links[l] && !(a.poke && l === 'ja' && a.links.en && !a.corrected));
   for (const l of order) {
-    getSummary(l, a.links[l], { signal: ctrl.signal })
+    getSummary(l, a.links[l], { signal: ctrl.signal, site: a.site || 'wiki' })
       .then((s) => {
         a.sums = { ...a.sums, [l]: s };
         if (current() === a) render();
@@ -256,6 +275,13 @@ function select(i) {
         a.sumErr = { ...a.sumErr, [l]: e };
         if (current() === a) render();
       });
+  }
+  if (a.poke) {
+    pokeDetail(a, { signal: ctrl.signal }).then((d) => { a.pokeDetail = d; a.pokeError = false; if (current() === a) render(); }).catch((e) => { if (!isAbort(e)) { a.pokeError = true; if (current() === a) render(); } });
+    if (a.links.en && !a.corrected) {
+      const getJa = () => { if (a.links.ja && !ctrl.signal.aborted) getSummary('ja', a.links.ja, { signal: ctrl.signal, site: 'poke' }).then((x) => { a.sums = { ...a.sums, ja: x }; if (current() === a) render(); }).catch((e) => { if (!isAbort(e)) { a.sumErr = { ...a.sumErr, ja: e }; if (current() === a) render(); } }); };
+      exactTitle('en', a.links.en, ctrl.signal, 'poke').then((hit) => { if (ctrl.signal.aborted) return; a.corrected = true; if (hit) Object.assign(a.links, hit.links); getJa(); if (current() === a) render(); }).catch(getJa);
+    }
   }
   if (state.full) loadFull();
 }
@@ -296,10 +322,10 @@ async function loadMore() {
   const my = state.seq;
   setStatus('查找其他条目…', 'busy');
   try {
-    const more = await moreArticles(state.q, a?.id, { signal: state.ctrl?.signal });
+    const more = state.site === 'poke' ? pokeMore(state.q).filter((x) => x.id !== a?.id) : await moreArticles(state.q, a?.id, { signal: state.ctrl?.signal });
     if (my !== state.seq) return;
     if (!more.length) {
-      setStatus('没有其他候选了。可以试试「让 AI 猜」。', 'note');
+      setStatus(state.site === 'poke' ? '没有其他候选了。' : '没有其他候选了。可以试试「让 AI 猜」。', 'note');
       return;
     }
     state.list = a ? [a, ...more] : more;
@@ -313,6 +339,7 @@ async function loadMore() {
 
 /** 说不出词时让 AI 猜（DeepSeek，花钱，只在点按钮时调用）；猜完去日文维基核对 */
 async function aiGuess() {
+  if (state.site === 'poke') return toast('AI 猜只用于维基百科');
   const q = (el.q.value || state.q).trim();
   if (!q) {
     el.q.focus();
@@ -352,6 +379,8 @@ async function aiGuess() {
 
 function render() {
   const a = current();
+  for (const b of document.querySelectorAll('[data-source]')) b.setAttribute('aria-pressed', String(b.dataset.source === state.site));
+  el.q.placeholder = state.site === 'poke' ? '宝可梦、招式、特性（中 / 日 / 英，打一部分也行）' : '';
   el.idle.hidden = !!state.q;
   el.others.hidden = !a; // 看着某个条目时才有：回到候选列表 / 搜更多
   el.langs.hidden = !a;
@@ -360,7 +389,7 @@ function render() {
   if (a) renderLangs(a);
   else el.langs.replaceChildren();
   renderAlts(a);
-  if (a) renderArticle(a);
+  if (a) { renderArticle(a); renderPoke(a); }
 }
 
 function labelOf(a, l) {
@@ -374,7 +403,8 @@ function renderLangs(a) {
     b.dataset.lang = l;
     b.disabled = !a.links[l];
     b.setAttribute('aria-pressed', String(l === state.lang));
-    b.title = a.links[l] ? `${NAME[l]}维基：${labelOf(a, l)}` : `${NAME[l]}维基没有对应条目`;
+    const siteName = a.site === 'poke' ? { zh: '神奇宝贝百科', ja: 'ポケモンWiki', en: 'Bulbapedia' }[l] : `${NAME[l]}维基`;
+    b.title = a.links[l] ? `${siteName}：${labelOf(a, l)}` : `${siteName}没有对应条目`;
     const name = make('span', 'wk-lang-name', a.links[l] ? labelOf(a, l) : '没有条目');
     name.lang = HTML_LANG[l];
     b.append(make('span', 'wk-tag', TAG[l]), name);
@@ -397,6 +427,17 @@ function renderAlts(a) {
   if (!state.q || (busy && !state.list.length)) {
     el.alts.hidden = true;
     return;
+  }
+  if (state.site === 'poke') {
+    if (!a && state.list.length) el.alts.append(candidateList(state.list));
+    else if (!a && state.kind) {
+      el.alts.append(make('p', 'wk-miss', '没有找到对应条目。'));
+      const row = make('div', 'wk-alt-links');
+      row.append(actionButton('去维基百科查', () => switchSource('wiki'), 'wk-chip'));
+      for (const [name, base] of [['神奇宝贝百科','https://wiki.52poke.com/index.php?search='], ['ポケモンWiki','https://wiki.pokemonwiki.com/w/index.php?search='], ['Bulbapedia','https://bulbapedia.bulbagarden.net/w/index.php?search=']]) { const link = make('a','wk-chip',name); link.href = base + encodeURIComponent(state.q); link.target='_blank'; link.rel='noopener noreferrer'; row.append(link); }
+      el.alts.append(row);
+    }
+    el.alts.hidden = !el.alts.childElementCount; return;
   }
   const ai = actionButton('让 AI 猜（DeepSeek）', aiGuess);
   ai.title = '说不出准确的词时，写个大概或一段描述，让 AI 猜对应的名词（花一点钱），再去维基核对';
@@ -426,6 +467,12 @@ function renderAlts(a) {
     }
     el.alts.append(row);
   }
+  if (state.pokeAlt) { const x = state.pokeAlt; const b = actionButton('宝可梦：' + [x.labels.ja, x.labels.en].filter(Boolean).join(' · '), () => {
+      if (state.list.length) state.stack.push(snapshot()); // 返回键回到维基百科的结果
+      state.site = 'poke';
+      saveSettings({ wikiSource: 'poke' });
+      openPoke(x);
+    }, 'wk-chip'); el.alts.append(b); }
   el.alts.hidden = !el.alts.childElementCount;
 }
 
@@ -476,11 +523,13 @@ function renderArticle(a) {
   const err = a.sumErr?.[l];
   el.art.lang = HTML_LANG[l];
   el.title.textContent = labelOf(a, l);
-  el.desc.textContent = s?.description || (l === 'zh' || !s ? a.desc : '') || '';
+  el.desc.textContent = a.poke ? '' : s?.description || (l === 'zh' || !s ? a.desc : '') || ''; // 宝可梦的编号、属性在数据卡里
   el.desc.hidden = !el.desc.textContent;
-  el.summary.hidden = state.full;
-  el.full.hidden = !state.full;
-  if (!state.full) {
+  const blocked = a.site === 'poke' && l === 'zh';
+  el.tFull.disabled = blocked; el.tImg.disabled = blocked;
+  el.summary.hidden = state.full && !blocked;
+  el.full.hidden = !state.full || blocked;
+  if (!state.full || blocked) {
     el.summary.classList.toggle('loading', !s && !err);
     if (s) {
       el.summary.replaceChildren();
@@ -492,10 +541,10 @@ function renderArticle(a) {
         el.summary.append(img);
       }
       for (const para of (s.extract || '（这个条目没有摘要，看看全文）').split(/\n+/)) el.summary.append(make('p', null, para));
+      if (blocked) { const link = make('a', 'wk-link', '打开原网页'); link.href = wikiUrl(l, a.links[l], 'poke'); link.target = '_blank'; link.rel = 'noopener noreferrer'; el.summary.append(link); }
     } else if (err) {
-      el.summary.replaceChildren(
-        make('p', 'wk-miss', err.code === 'RATE' ? err.message : err.code === 'MISSING' ? '这个条目不存在了' : '摘要读取失败：' + err.message),
-      );
+      el.summary.replaceChildren(make('p', 'wk-miss', err instanceof TypeError ? '这个站点现在读不到（可能拦了请求），可以打开原网页' : err.code === 'RATE' ? err.message : err.code === 'MISSING' ? '这个条目不存在了' : '摘要读取失败：' + err.message));
+      const link = make('a', 'wk-link', '打开原网页'); link.href = wikiUrl(l, a.links[l], a.site || 'wiki'); link.target = '_blank'; link.rel = 'noopener noreferrer'; el.summary.append(link);
     } else {
       el.summary.replaceChildren(make('p', 'wk-hint', '读取摘要…'));
     }
@@ -503,13 +552,14 @@ function renderArticle(a) {
   el.tFullLabel.textContent = state.full ? '摘要' : '全文';
   el.tFull.setAttribute('aria-pressed', String(state.full));
   el.tImg.setAttribute('aria-pressed', String(!!getSettings().wikiImages));
-  el.tOpen.href = wikiUrl(l, a.links[l]);
+  el.tOpen.href = wikiUrl(l, a.links[l], a.site || 'wiki');
+  el.tOpen.querySelector('span').textContent = a.site === 'poke' ? { zh: '神奇宝贝百科', ja: 'ポケモンWiki', en: 'Bulbapedia' }[l] : '维基百科';
 }
 
 // ───────────────────────── 全文 ─────────────────────────
 
 function toggleFull() {
-  if (!current()) return;
+  if (!current() || (current().site === 'poke' && state.lang === 'zh')) return;
   state.full = !state.full;
   render();
   if (state.full) loadFull();
@@ -519,19 +569,19 @@ function toggleFull() {
 async function loadFull() {
   const a = current();
   const l = state.lang;
-  if (!a?.links[l]) return;
+  if (!a?.links[l] || (a.site === 'poke' && l === 'zh')) return;
   state.fullCtrl?.abort();
   const ctrl = new AbortController();
   state.fullCtrl = ctrl;
-  const key = `${l}:${a.links[l]}`;
+  const key = `${a.site || 'wiki'}:${l}:${a.links[l]}`;
   if (el.full.dataset.key === key && el.full.dataset.images === String(!!getSettings().wikiImages)) return;
   el.full.dataset.key = '';
   el.full.replaceChildren(make('p', 'wk-hint', '读取全文…'));
   try {
-    const r = await getArticle(l, a.links[l], { signal: ctrl.signal });
+    const r = await getArticle(l, a.links[l], { signal: ctrl.signal, site: a.site || 'wiki' });
     if (ctrl.signal.aborted || current() !== a || state.lang !== l) return;
     const images = !!getSettings().wikiImages;
-    const doc = cleanArticle(r.html, { lang: l, images });
+    const doc = cleanArticle(r.html, { lang: l, images, site: a.site || 'wiki' });
     doc.lang = HTML_LANG[l];
     el.full.replaceChildren(doc);
     el.full.dataset.key = key;
@@ -540,9 +590,8 @@ async function loadFull() {
     prefetchOthers(a, l);
   } catch (e) {
     if (isAbort(e)) return;
-    el.full.replaceChildren(
-      make('p', 'wk-miss', e.code === 'RATE' ? e.message : '全文读取失败：' + (e.message || e) + '（Alt+F 两次重试）'),
-    );
+    el.full.replaceChildren(make('p', 'wk-miss', e instanceof TypeError ? '这个站点现在读不到（可能拦了请求），可以打开原网页' : e.code === 'RATE' ? e.message : '全文读取失败：' + (e.message || e)));
+    const link = make('a', 'wk-link', '打开原网页'); link.href = wikiUrl(l, a.links[l], a.site || 'wiki'); link.target = '_blank'; link.rel = 'noopener noreferrer'; el.full.append(link);
   }
 }
 
@@ -551,9 +600,9 @@ function prefetchOthers(a, l) {
   const ctrl = state.fullCtrl;
   (async () => {
     for (const o of WIKI_LANGS) {
-      if (o === l || !a.links[o] || ctrl.signal.aborted) continue;
+      if (o === l || !a.links[o] || ctrl.signal.aborted || (a.site === 'poke' && o === 'zh')) continue;
       try {
-        await getArticle(o, a.links[o], { signal: ctrl.signal });
+        await getArticle(o, a.links[o], { signal: ctrl.signal, site: a.site || 'wiki' });
       } catch {
         return;
       }
@@ -562,6 +611,7 @@ function prefetchOthers(a, l) {
 }
 
 function toggleImages() {
+  if (current()?.site === 'poke' && state.lang === 'zh') return;
   const on = !getSettings().wikiImages;
   saveSettings({ wikiImages: on });
   toast(on ? '加载图片' : '不加载图片');
@@ -585,11 +635,11 @@ async function followLink(lang, title, hash) {
   state.ctrl = ctrl;
   setStatus('打开「' + title + '」…', 'busy');
   try {
-    const res = await articleByTitle(lang, title, { signal: ctrl.signal });
+    const res = await articleByTitle(lang, title, { signal: ctrl.signal, site: state.site });
     if (my !== state.seq) return;
     if (!res.list.length) {
       setStatus('');
-      openExternal(wikiUrl(lang, title) + (hash || ''));
+      openExternal(wikiUrl(lang, title, state.site) + (hash || ''));
       return;
     }
     state.stack.push(prev);
@@ -609,6 +659,7 @@ async function followLink(lang, title, hash) {
 
 function snapshot() {
   return {
+    site: state.site,
     q: state.q,
     list: state.list,
     kind: state.kind,
@@ -678,7 +729,7 @@ async function copyTitle() {
 async function copyLink() {
   const a = current();
   if (!a) return toast('还没有条目');
-  const ok = await copyText(wikiUrl(state.lang, a.links[state.lang]));
+  const ok = await copyText(wikiUrl(state.lang, a.links[state.lang], a.site || 'wiki'));
   toast(ok ? '已复制链接' : '复制失败');
 }
 
@@ -700,7 +751,78 @@ function toPopup(text, mode) {
 
 // ───────────────────────── 绑定 ─────────────────────────
 
+
+function switchSource(site) {
+  if (state.site === site) return;
+  state.site = site; saveSettings({ wikiSource: site });
+  search(el.q.value);
+}
+
+let inputTimer;
+function livePoke() {
+  if (state.site !== 'poke') return;
+  state.ctrl?.abort(); state.fullCtrl?.abort(); ++state.seq;
+  clearTimeout(inputTimer);
+  const q = el.q.value.trim(), seq = state.seq;
+  inputTimer = setTimeout(async () => {
+    try {
+      await loadPoke();
+      if (seq !== state.seq || state.site !== 'poke' || q !== el.q.value.trim()) return;
+      state.q = q;
+      state.list = q ? pokeMore(q) : []; // 完全同名的在最前，后面跟着名字里带这个词的
+      state.kind = q ? findPoke(q).kind : '';
+      state.sel = PICK;
+      state.full = false;
+      state.stack = [];
+      state.pokeAlt = null;
+      setStatus(state.list.length ? (state.kind === 'partial' ? `名字里带「${q}」的：` : state.kind === 'fuzzy' ? '没有完全对上的，最接近的是：' : '候选：') : ''); render();
+    } catch { /* 本地表加载失败时，正式查询会显示错误 */ }
+  }, 120);
+}
+
+const POKE_WORDS = {
+  zh: { type:'属性', category:'分类', power:'威力', acc:'命中', ability:'特性', hidden:'隐藏特性', total:'合计', stats:['HP','攻击','防御','特攻','特防','速度'], cls:['','变化','物理','特殊'], retry:'重试' },
+  ja: { type:'タイプ', category:'分類', power:'威力', acc:'命中', ability:'とくせい', hidden:'隠れ特性', total:'合計', stats:['HP','攻撃','防御','特攻','特防','素早さ'], cls:['','変化','物理','特殊'], retry:'再試行' },
+  en: { type:'Type', category:'Category', power:'Power', acc:'Accuracy', ability:'Ability', hidden:'Hidden', total:'Total', stats:['HP','Attack','Defense','Sp. Atk','Sp. Def','Speed'], cls:['','Status','Physical','Special'], retry:'Retry' },
+};
+/** 直接打开名称表里的一个条目（停掉还没回来的查询，免得旧结果盖上来） */
+function openPoke(article) {
+  state.ctrl?.abort();
+  state.fullCtrl?.abort();
+  clearTimeout(state.retry);
+  state.seq++;
+  state.pokeAlt = null;
+  state.list = [article];
+  state.kind = 'title';
+  select(0);
+}
+
+function renderPoke(a) {
+  el.poke.hidden = !a.poke; el.poke.replaceChildren();
+  if (!a.poke) return;
+  const p = a.poke, d = a.pokeDetail, l = state.lang, w = POKE_WORDS[l];
+  const line = (label, value) => { const row = make('div','wk-poke-line'); row.append(make('strong',null,label), value instanceof Node ? value : document.createTextNode(String(value))); el.poke.append(row); };
+  if (p.type === 'pokemon') line('No.', String(p.num).padStart(4,'0'));
+  if (p.types.length) {
+    const types = make('span','wk-types');
+    loadPoke().then((data) => { if (current() !== a) return; types.replaceChildren(...p.types.map((i) => { const n = make('span','wk-type', data.types[i]?.[['zh','ja','en'].indexOf(l)] || ''); n.dataset.type = i; return n; })); }).catch(() => {});
+    line(w.type, types);
+  }
+  if (p.type === 'move') { line(w.category, w.cls[p.cls] || '—'); line(w.power, p.power || '—'); line(w.acc, p.acc || '—'); line('PP', p.pp || '—'); }
+  if (d) {
+    if (p.type === 'pokemon') {
+      if (d.genus[l]) line(w.category, d.genus[l]);
+      if (d.abilities.length) { const box = make('span','wk-abilities'); for (const x of d.abilities) { const b = actionButton((x.article.labels[l] || x.article.labels.en) + (x.hidden ? ' (' + w.hidden + ')' : ''), () => { state.stack.push(snapshot()); state.q = x.article.labels[l] || x.article.labels.en; el.q.value = state.q; openPoke(x.article); window.scrollTo({ top: 0 }); }); box.append(b); } line(w.ability, box); }
+      const box = make('div','wk-stats'); d.stats.forEach((n,i) => { const row = make('div','wk-stat'); const bar = document.createElement('meter'); bar.min = 0; bar.max = 255; bar.value = n; row.append(make('span',null,w.stats[i]), make('span',null,String(n)), bar); box.append(row); }); el.poke.append(box); line(w.total, d.stats.reduce((x,y) => x+y,0));
+    }
+    if (d.flavor[l]) el.poke.append(make('p','wk-poke-flavor',d.flavor[l]));
+  } else if (a.pokeError) { const row = make('p','wk-miss','详细数据读取失败 '); row.append(actionButton(w.retry, () => { a.pokeError = false; select(state.sel); })); el.poke.append(row); }
+}
+
 function bind() {
+  document.querySelectorAll('[data-source]').forEach((b) => b.addEventListener('click', () => switchSource(b.dataset.source)));
+  el.q.addEventListener('input', (e) => { if (!e.isComposing) livePoke(); });
+  el.q.addEventListener('compositionend', livePoke);
   el.q.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
       ev.preventDefault();
@@ -821,6 +943,7 @@ function bind() {
         Digit1: () => pickLang('zh'),
         Digit2: () => pickLang('ja'),
         Digit3: () => pickLang('en'),
+        KeyP: () => switchSource(state.site === 'poke' ? 'wiki' : 'poke'),
         KeyF: toggleFull,
         KeyI: toggleImages,
         KeyC: copyTitle,
@@ -860,7 +983,7 @@ function bind() {
 
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
-  return { q: p.get('q') || '', lang: p.get('lang') || '', id: p.get('id') || '' };
+  return { site: p.get('src') === 'poke' ? 'poke' : '', q: p.get('q') || '', lang: p.get('lang') || '', id: p.get('id') || '' };
 }
 
 function init() {
@@ -886,7 +1009,8 @@ function init() {
   if (!matchMedia('(pointer: coarse)').matches) $('keys').hidden = false;
 
   // 文字从哪来：网址 # 后面 > 安卓选中的文字 > 空
-  let { q, lang, id } = readHash();
+  let { q, lang, id, site } = readHash();
+  if (site) state.site = site;
   if (!q && shell === 'android') {
     try {
       q = JSON.parse(window.AndroidBridge.getInitial() || '{}').text || '';
@@ -899,7 +1023,7 @@ function init() {
   try {
     const p = JSON.parse(sessionStorage.getItem('lh.wikiPrefetch') || 'null');
     sessionStorage.removeItem('lh.wikiPrefetch');
-    if (p && p.q === q.trim()) prefetched = p.res;
+    if (p && p.q === q.trim()) { prefetched = p.res; state.site = 'wiki'; }
   } catch {
     /* ignore */
   }

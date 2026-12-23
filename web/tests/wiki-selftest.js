@@ -1,4 +1,5 @@
 // 名词查询自测：依次（串行，避免被限流）跑几个查询，把结果写到页面上。
+import { loadPoke, findPoke, pokeMore } from '../js/poke.js';
 import { searchTerms, getJaSummary, guessTerms } from '../js/wiki.js';
 
 const out = document.getElementById('out');
@@ -14,6 +15,15 @@ const gap = Number(new URLSearchParams(location.search).get('gap') || 0) * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
+  try {
+    await loadPoke();
+    const checks = [['皮卡丘','Pikachu'], ['ピカチュウ','Pikachu'], ['pikachu','Pikachu'], ['10万伏特','Thunderbolt'], ['十萬伏特','Thunderbolt'], ['10まんボルト','Thunderbolt'], ['thunder','Thunderbolt'], ['伏特','Thunderbolt'], ['皮丘','Pikachu'], ['thunderblot','Thunderbolt'], ['静电','Static'], ['static','Static']];
+    for (const [q, expected] of checks) {
+      const list = q === '皮丘' || q === 'thunder' ? pokeMore(q, { limit: 100 }) : findPoke(q, { limit: 100 }).list;
+      log('POKE ' + q + ': ' + (list.some((a) => a.labels.en === expected) ? 'PASS' : 'FAIL'));
+    }
+    log('POKE 无关词: ' + (!findPoke('完全无关的词').list.length ? 'PASS' : 'FAIL'));
+  } catch (e) { log('POKE ERROR ' + e.message); }
   for (const q of ['电饭煲', 'convenience store', '根回し', '电饭锅']) {
     await sleep(gap);
     const t0 = performance.now();

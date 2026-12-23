@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <!-- 连维基百科 / Wikidata，和「让 AI 猜」用的 DeepSeek（Base URL 可以在设置里改，所以和其他页面一样放行 https:）；
      图片只从维基媒体加载（默认不加载，点了才加载） -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.wikimedia.org https://wikimedia.org https://*.wikipedia.org; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://*.wikimedia.org https://wikimedia.org https://*.wikipedia.org https://archives.bulbagarden.net https://*.pokemonwiki.com; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#161616">
 <title>lang-helper</title>
@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/wiki.css">
 <script type="module" src="js/wiki-page.js"></script>
 <link rel="modulepreload" href="js/wiki.js">
+<link rel="modulepreload" href="js/poke.js">
 <link rel="modulepreload" href="js/wiki-reader.js">
 <link rel="modulepreload" href="js/detect.js">
 <link rel="modulepreload" href="js/llm.js">
@@ -49,6 +50,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
+  <nav class="wk-sources" aria-label="来源"><button type="button" data-source="wiki" aria-pressed="true">维基百科</button><button type="button" data-source="poke" aria-pressed="false">宝可梦</button></nav>
   <nav class="wk-langs" id="langs" aria-label="语言" hidden></nav>
 </header>
 
@@ -64,11 +66,12 @@
       </button>
     </div>
     <p class="wk-desc" id="desc"></p>
+    <section id="poke" class="wk-poke" hidden></section>
     <div class="wk-summary" id="summary"></div>
     <div class="wk-full" id="full" hidden></div>
   </article>
   <div class="wk-idle" id="idle">
-    <p class="wk-hint wk-keys" id="keys" hidden>Enter 查询 · ↑↓ 选候选 · Tab 换语言 · Alt+G 让 AI 猜 · Alt+F 全文 · Alt+I 图片 · Alt+C 复制条目名 · Alt+O 在维基百科打开 · Esc 收起</p>
+    <p class="wk-hint wk-keys" id="keys" hidden>Enter 查询 · Alt+P 切换来源 · ↑↓ 选候选 · Tab 换语言 · Alt+G 让 AI 猜 · Alt+F 全文 · Alt+I 图片 · Alt+C 复制条目名 · Alt+O 在维基百科打开 · Esc 收起</p>
   </div>
 </main>
 

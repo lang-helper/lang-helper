@@ -19,12 +19,13 @@ const DROP = [
 ];
 
 // 图片只允许从维基媒体加载（页面的 CSP 也只放行这些）
-const IMG_HOST = /(^|\.)(wikimedia\.org|wikipedia\.org)$/;
+const IMG_HOST = /(^|\.)(wikimedia\.org|wikipedia\.org|bulbagarden\.net|pokemonwiki\.com)$/;
 
-function absUrl(src, lang) {
+function absUrl(src, lang, site = 'wiki') {
   if (!src) return '';
   try {
-    const u = new URL(src, `https://${lang}.wikipedia.org/wiki/`);
+    const base = site === 'poke' ? { zh: 'https://wiki.52poke.com/zh-hans/', ja: 'https://wiki.pokemonwiki.com/wiki/', en: 'https://bulbapedia.bulbagarden.net/wiki/' }[lang] : `https://${lang}.wikipedia.org/wiki/`;
+    const u = new URL(src, base);
     return u.protocol === 'https:' ? u.href : '';
   } catch {
     return '';
@@ -43,7 +44,7 @@ function isIcon(img) {
  * @param {{lang: string, images: boolean}} o
  * @returns {HTMLElement}  已经清理好的 <div class="wk-doc">，可以直接放进页面
  */
-export function cleanArticle(html, { lang, images }) {
+export function cleanArticle(html, { lang, images, site = 'wiki' }) {
   const doc = parseWikiHtml(`<div class="wk-doc">${html}</div>`);
   const root = doc.body.firstElementChild;
 
@@ -61,7 +62,7 @@ export function cleanArticle(html, { lang, images }) {
 
   // 图片
   for (const img of [...root.querySelectorAll('img')]) {
-    const src = absUrl(img.getAttribute('src'), lang);
+    const src = absUrl(img.getAttribute('src'), lang, site);
     img.removeAttribute('src');
     let host = '';
     try {
@@ -107,14 +108,14 @@ export function cleanArticle(html, { lang, images }) {
       continue;
     }
     if (href.startsWith('#')) continue; // 页内跳转
-    const url = absUrl(href, lang);
+    const url = absUrl(href, lang, site);
     if (!url) {
       a.replaceWith(...a.childNodes);
       continue;
     }
     a.setAttribute('href', url);
     const u = new URL(url);
-    const m = u.hostname === `${lang}.wikipedia.org` && !u.search && /^\/(?:wiki|zh-[a-z]+)\/(.+)$/.exec(u.pathname);
+    const m = u.hostname === (site === 'poke' ? { zh: 'wiki.52poke.com', ja: 'wiki.pokemonwiki.com', en: 'bulbapedia.bulbagarden.net' }[lang] : `${lang}.wikipedia.org`) && !u.search && /^\/(?:wiki|zh-[a-z]+)\/(.+)$/.exec(u.pathname);
     let title = '';
     if (m) {
       try {
