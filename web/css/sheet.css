@@ -194,11 +194,12 @@ html.half body.has-result .src-foot { display: none; }
 }
 .chip.detect.switchable { border-style: dashed; }
 
-/* 目标语言：两个都显示出来，点选 */
-.targets { display: flex; align-items: center; gap: 10px; padding: 0 2px; font-size: 17px; color: var(--muted); flex: none; }
+/* 目标语言（两个都显示出来，点选）在左，Wiki 在右 */
+.opts { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; }
+.targets { display: flex; align-items: center; gap: 8px; padding: 0 2px; font-size: 17px; color: var(--muted); white-space: nowrap; }
 .targets .tgt {
   height: 48px;
-  padding: 0 24px;
+  padding: 0 19px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: transparent;
@@ -208,8 +209,31 @@ html.half body.has-result .src-foot { display: none; }
 }
 .targets .tgt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
-/* 翻译 / 润色 两个大按钮 */
-.tiles { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,.72fr); gap: 8px; flex: none; }
+.wiki-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 18px;
+  flex: none;
+}
+.wiki-btn svg { width: 24px; height: 24px; color: var(--muted); }
+.wiki-btn:active { background: var(--surface-3); }
+@media (max-width: 350px) {
+  .opts, .targets { gap: 6px; }
+  .targets .tgt { padding: 0 14px; }
+  .wiki-btn { padding: 0 12px; }
+  .wiki-btn svg { display: none; }
+}
+
+/* 翻译 / 润色 两个大按钮，平分一行 */
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; flex: none; }
 .tile {
   display: flex;
   flex-direction: column;
@@ -226,8 +250,6 @@ html.half body.has-result .src-foot { display: none; }
   font-weight: 600;
 }
 .tile svg { width: 34px; height: 34px; color: var(--accent); }
-#wiki { background: var(--surface); }
-#wiki svg { color: var(--muted); }
 .tile:active { background: var(--surface-3); }
 
 /* 矮的窗口（小窗、键盘弹出时）：按钮变扁，图标放到字左边，把高度让给原文 */
