@@ -1,6 +1,7 @@
 // 宝可梦名称表：本地匹配，详情按需从 PokeAPI 读取。
 let data, loading, entries;
 const details = new Map();
+const chains = new Map();
 
 export function normalizePoke(s) {
   return String(s || '').normalize('NFKC').toLowerCase()
@@ -36,6 +37,13 @@ export function loadPoke() {
         const article = { site: 'poke', id: `poke:${type}:${num}`, poke, links, labels, desc, via: '' };
         entries.push({ article, names: [zh, hant, ja, en].filter(Boolean).map(normalizePoke) });
       }
+    }
+    const pokemon = new Map(entries.filter((e) => e.article.poke.type === 'pokemon').map((e) => [e.article.poke.num, e.article]));
+    chains.clear();
+    for (const nums of d.chains || []) {
+      const list = nums.map((num) => pokemon.get(num)).filter(Boolean);
+      if (list.length < 2) continue;
+      list.forEach((article, index) => chains.set(article.poke.num, { list, index }));
     }
     return d;
   }).finally(() => { loading = null; });
@@ -95,6 +103,10 @@ export async function isPokeName(q) {
   } catch {
     return false;
   }
+}
+export function pokeChain(article) {
+  if (article?.poke?.type !== 'pokemon') return null;
+  return chains.get(article.poke.num) || null;
 }
 export function pokeMore(q, options = {}) { return findPoke(q, { ...options, more: true }).list; }
 export function attachPoke(article) {

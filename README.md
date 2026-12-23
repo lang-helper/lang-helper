@@ -152,7 +152,7 @@ For "what is this called in the other language?" and "let me show you the Wikipe
 
 Exact Pokémon, move and ability names automatically select the Pokémon source when opening a query; an explicit source in the link or a manual choice takes precedence. Use the source switch below the search box or press Alt+P. The local name table matches Chinese (simplified and traditional), Japanese and English names, including partial names and common typing errors. Press Enter to search the Pokémon wikis for other subjects.
 
-Chinese uses 神奇宝贝百科, Japanese uses ポケモンWiki and English uses Bulbapedia. 神奇宝贝百科 does not expose article text to anonymous readers, so its data card links to the original page instead. Pokémon cards display official artwork alongside their basic details. The card uses PokeAPI data, licensed under BSD-3-Clause; names and attributes are generated from the PokeAPI CSV dataset. Run `python dev/build-poke.py` to update `web/data/poke.json` when the dataset changes.
+Chinese uses 神奇宝贝百科, Japanese uses ポケモンWiki and English uses Bulbapedia. 神奇宝贝百科 does not expose article text to anonymous readers, so its data card links to the original page instead. Pokémon cards display official artwork alongside their basic details. The buttons above the card (or `Alt+,` / `Alt+.`) step through the evolution chain; branches follow Pokédex order. The card uses PokeAPI data, licensed under BSD-3-Clause; names and attributes are generated from the PokeAPI CSV dataset. Run `python dev/build-poke.py` to update `web/data/poke.json` when the dataset changes.
 
 ## Term lookup notes
 
@@ -239,7 +239,7 @@ Every APK must be signed with the same key so new versions install over the old 
 
 `Ctrl+Enter` run (in term lookup: AI guess) · `Esc` cancel / back · `Alt+1/2/3/4` switch mode · `Alt+C` copy result · `Alt+R` retry
 
-Wiki quick look: `Alt+P` switch source · `Enter` search · `↑` / `↓` pick a candidate · `Alt+G` let AI guess · `Tab` / `Shift+Tab` or `Alt+1/2/3` switch language · `Alt+F` full text ⇄ summary · `Alt+I` images · `Alt+C` copy title · `Alt+L` copy link · `Alt+O` open on Wikipedia · `Esc` / `Alt+←` back
+Wiki quick look: `Alt+P` switch source · `Enter` search · `↑` / `↓` pick a candidate · `Alt+G` let AI guess · `Tab` / `Shift+Tab` or `Alt+1/2/3` switch language · `Alt+,` / `Alt+.` evolution chain · `Alt+F` full text ⇄ summary · `Alt+I` images · `Alt+C` copy title · `Alt+L` copy link · `Alt+O` open on Wikipedia · `Esc` / `Alt+←` back
 
 ## Appearance
 

@@ -1,5 +1,5 @@
 // 名词查询自测：依次（串行，避免被限流）跑几个查询，把结果写到页面上。
-import { loadPoke, findPoke, pokeMore, isPokeName } from '../js/poke.js';
+import { loadPoke, findPoke, pokeMore, pokeChain, isPokeName } from '../js/poke.js';
 import { searchTerms, getJaSummary, guessTerms } from '../js/wiki.js';
 
 const out = document.getElementById('out');
@@ -20,6 +20,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       log('POKE 名称判断 ' + JSON.stringify(q) + ': ' + ((await isPokeName(q)) === expected ? 'PASS' : 'FAIL'));
     }
     await loadPoke();
+    const pika = pokeChain(findPoke('Pikachu').list[0]);
+    const eevee = pokeChain(findPoke('Eevee').list[0]);
+    log('POKE 皮卡丘进化链: ' + (pika?.list.map((a) => a.poke.num).join(',') === '172,25,26' && pika.index === 1 ? 'PASS' : 'FAIL'));
+    log('POKE 伊布进化链: ' + (eevee?.list[0].poke.num === 133 ? 'PASS' : 'FAIL'));
+    log('POKE 肯泰罗无进化链: ' + (pokeChain(findPoke('Tauros').list[0]) === null ? 'PASS' : 'FAIL'));
+    log('POKE 招式无进化链: ' + (pokeChain(findPoke('Thunderbolt').list[0]) === null ? 'PASS' : 'FAIL'));
     const checks = [['皮卡丘','Pikachu'], ['ピカチュウ','Pikachu'], ['pikachu','Pikachu'], ['10万伏特','Thunderbolt'], ['十萬伏特','Thunderbolt'], ['10まんボルト','Thunderbolt'], ['thunder','Thunderbolt'], ['伏特','Thunderbolt'], ['皮丘','Pikachu'], ['thunderblot','Thunderbolt'], ['静电','Static'], ['static','Static']];
     for (const [q, expected] of checks) {
       const list = q === '皮丘' || q === 'thunder' ? pokeMore(q, { limit: 100 }) : findPoke(q, { limit: 100 }).list;

@@ -8,6 +8,7 @@
     pokemon    [编号, zh, ja, en, zhHant, [属性下标…]]
     moves      [编号, zh, ja, en, zhHant, 属性下标, 分类(1 变化 2 物理 3 特殊), 威力, 命中, PP]（没有的数值是 0）
     abilities  [编号, zh, ja, en, zhHant]
+    chains     [图鉴编号…]，一条进化链一行：进化前在前，分支按图鉴编号；没有进化的不列
 """
 
 import csv
@@ -40,6 +41,18 @@ def four(n):
     return [zh, n.get(JA) or n.get(JA_KANA, ""), en, hant if hant != zh else ""]
 
 
+def chains():
+    """进化链，按「先自己、再依次每个分支」排：皮丘 → 皮卡丘 → 雷丘；刺尾虫 → 甲壳茧 → 狩猎凤蝶 → 盾甲茧 → 毒粉蛾"""
+    kids = {}
+    for r in rows("pokemon_species"):
+        kids.setdefault(int(r["evolves_from_species_id"] or 0), []).append(int(r["id"]))
+
+    def walk(i):
+        return [i] + [x for k in sorted(kids.get(i, [])) for x in walk(k)]
+
+    return [c for root in sorted(kids[0]) if len(c := walk(root)) > 1]
+
+
 def main():
     num = lambda s: int(s) if s else 0
     types = names("type_names", "type_id")
@@ -60,14 +73,14 @@ def main():
     an = names("ability_names", "ability_id")
     abilities = [[i, *four(an[i])] for r in rows("abilities") if r["is_main_series"] == "1" and (i := int(r["id"])) in an]
 
-    data = {"types": tn, "pokemon": pokemon, "moves": moves, "abilities": abilities}
+    data = {"types": tn, "pokemon": pokemon, "moves": moves, "abilities": abilities, "chains": chains()}
     OUT.parent.mkdir(exist_ok=True)
     body = ",\n".join(
         f'"{k}":[\n' + ",\n".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in v) + "\n]" for k, v in data.items()
     )
     OUT.write_text("{" + body + "}\n", encoding="utf-8", newline="\n")
     for k, v in data.items():
-        print(k, len(v), "missing name:", [x for x in v if not all(x[1:4] if k != "types" else x)][:5])
+        print(k, len(v), "missing name:", [] if k == "chains" else [x for x in v if not all(x[1:4] if k != "types" else x)][:5])
     print(OUT.stat().st_size, "bytes")
 
 

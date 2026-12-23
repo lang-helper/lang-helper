@@ -8,9 +8,9 @@
 //  · 普通网页：wiki.html#q=边际效应&lang=ja（参数放在 # 后面，不会发给服务器）
 //
 // 按键：Enter 查询 · Tab / Shift+Tab 换语言 · Alt+1/2/3 中/日/英 · Alt+F 全文⇄摘要 · Alt+I 图片
-//       Alt+C 复制条目名 · Alt+L 复制链接 · Alt+O 在维基百科打开 · Alt+← 返回 · Esc 返回 / 收起
+//       Alt+, / Alt+. 切换进化链 · Alt+C 复制条目名 · Alt+L 复制链接 · Alt+O 在维基百科打开 · Alt+← 返回 · Esc 返回 / 收起
 
-import { loadPoke, findPoke, pokeMore, pokeDetail, isPokeName } from './poke.js';
+import { loadPoke, findPoke, pokeMore, pokeDetail, pokeChain, isPokeName } from './poke.js';
 import { getSettings, saveSettings } from './settings.js';
 import {
   WIKI_LANGS,
@@ -243,13 +243,15 @@ function showPicker() {
 }
 
 /** 打开第 i 个候选：三种语言的摘要一起取（之后切换语言是瞬间的） */
-function select(i) {
+let pokeTimer;
+function select(i, { deferPoke = false } = {}) {
+  clearTimeout(pokeTimer);
   state.sel = i;
   state.fullCtrl?.abort();
   const a = current();
   if (!a) return;
   a.sumErr = {}; // 上次失败的（比如被限流）重新取
-  if (!a.links[state.lang]) state.lang = [state.lang, 'ja', 'en', 'zh'].find((l) => a.links[l]);
+  if (!deferPoke && !a.links[state.lang]) state.lang = [state.lang, 'ja', 'en', 'zh'].find((l) => a.links[l]);
   const [from, to] = a.via ? a.via.split(' → ') : [];
   setStatus(
     a.via
@@ -262,28 +264,33 @@ function select(i) {
   setHash();
   render();
   const ctrl = state.ctrl && !state.ctrl.signal.aborted ? state.ctrl : (state.ctrl = new AbortController());
-  // 当前语言先取，其余的跟着（最多同时 3 个请求，Wikimedia 允许）
-  const order = [state.lang, ...WIKI_LANGS.filter((l) => l !== state.lang)].filter((l) => a.links[l] && !(a.poke && l === 'ja' && a.links.en && !a.corrected));
-  for (const l of order) {
-    getSummary(l, a.links[l], { signal: ctrl.signal, site: a.site || 'wiki' })
-      .then((s) => {
-        a.sums = { ...a.sums, [l]: s };
-        if (current() === a) render();
-      })
-      .catch((e) => {
-        if (isAbort(e)) return;
-        a.sumErr = { ...a.sumErr, [l]: e };
-        if (current() === a) render();
-      });
-  }
-  if (a.poke) {
-    pokeDetail(a, { signal: ctrl.signal }).then((d) => { a.pokeDetail = d; a.pokeError = false; if (current() === a) render(); }).catch((e) => { if (!isAbort(e)) { a.pokeError = true; if (current() === a) render(); } });
-    if (a.links.en && !a.corrected) {
-      const getJa = () => { if (a.links.ja && !ctrl.signal.aborted) getSummary('ja', a.links.ja, { signal: ctrl.signal, site: 'poke' }).then((x) => { a.sums = { ...a.sums, ja: x }; if (current() === a) render(); }).catch((e) => { if (!isAbort(e)) { a.sumErr = { ...a.sumErr, ja: e }; if (current() === a) render(); } }); };
-      exactTitle('en', a.links.en, ctrl.signal, 'poke').then((hit) => { if (ctrl.signal.aborted) return; a.corrected = true; if (hit) Object.assign(a.links, hit.links); getJa(); if (current() === a) render(); }).catch(getJa);
+  const fetchArticle = () => {
+    if (ctrl.signal.aborted || current() !== a) return;
+    // 当前语言先取，其余的跟着（最多同时 3 个请求，Wikimedia 允许）
+    const order = [state.lang, ...WIKI_LANGS.filter((l) => l !== state.lang)].filter((l) => a.links[l] && !(a.poke && l === 'ja' && a.links.en && !a.corrected));
+    for (const l of order) {
+      getSummary(l, a.links[l], { signal: ctrl.signal, site: a.site || 'wiki' })
+        .then((s) => {
+          a.sums = { ...a.sums, [l]: s };
+          if (current() === a) render();
+        })
+        .catch((e) => {
+          if (isAbort(e)) return;
+          a.sumErr = { ...a.sumErr, [l]: e };
+          if (current() === a) render();
+        });
     }
-  }
-  if (state.full) loadFull();
+    if (a.poke) {
+      pokeDetail(a, { signal: ctrl.signal }).then((d) => { a.pokeDetail = d; a.pokeError = false; if (current() === a) render(); }).catch((e) => { if (!isAbort(e)) { a.pokeError = true; if (current() === a) render(); } });
+      if (a.links.en && !a.corrected) {
+        const getJa = () => { if (a.links.ja && !ctrl.signal.aborted) getSummary('ja', a.links.ja, { signal: ctrl.signal, site: 'poke' }).then((x) => { a.sums = { ...a.sums, ja: x }; if (current() === a) render(); }).catch((e) => { if (!isAbort(e)) { a.sumErr = { ...a.sumErr, ja: e }; if (current() === a) render(); } }); };
+        exactTitle('en', a.links.en, ctrl.signal, 'poke').then((hit) => { if (ctrl.signal.aborted) return; a.corrected = true; if (hit) Object.assign(a.links, hit.links); getJa(); if (current() === a) render(); }).catch(getJa);
+      }
+    }
+    if (state.full) loadFull();
+  };
+  if (deferPoke) pokeTimer = setTimeout(fetchArticle, 300);
+  else fetchArticle();
 }
 
 function pickLang(l) {
@@ -790,7 +797,7 @@ const POKE_WORDS = {
   en: { type:'Type', category:'Category', power:'Power', acc:'Accuracy', ability:'Ability', hidden:'Hidden', total:'Total', stats:['HP','Attack','Defense','Sp. Atk','Sp. Def','Speed'], cls:['','Status','Physical','Special'], retry:'Retry' },
 };
 /** 直接打开名称表里的一个条目（停掉还没回来的查询，免得旧结果盖上来） */
-function openPoke(article) {
+function openPoke(article, { deferPoke = false } = {}) {
   state.ctrl?.abort();
   state.fullCtrl?.abort();
   clearTimeout(state.retry);
@@ -798,16 +805,60 @@ function openPoke(article) {
   state.pokeAlt = null;
   state.list = [article];
   state.kind = 'title';
-  select(0);
+  select(0, { deferPoke });
+}
+
+function switchEvolution(step) {
+  const chain = pokeChain(current());
+  const article = chain?.list[chain.index + step];
+  if (!article) return;
+  state.q = article.labels[state.lang] || article.labels.en;
+  el.q.value = state.q;
+  state.full = false;
+  openPoke(article, { deferPoke: true });
 }
 
 const pokeImages = new Map();
 function renderPoke(a) {
-  el.poke.hidden = !a.poke; el.poke.replaceChildren();
+  const focusSide = el.poke.contains(document.activeElement) ? document.activeElement.dataset.evo : '';
+  el.poke.hidden = !a.poke;
+  el.poke.replaceChildren();
   if (!a.poke) return;
   const p = a.poke, d = a.pokeDetail, l = state.lang, w = POKE_WORDS[l];
   let target = el.poke;
   if (p.type === 'pokemon') {
+    const chain = pokeChain(a);
+    if (chain) {
+      const nav = make('nav', 'wk-evo');
+      nav.setAttribute('aria-label', '进化链');
+      for (const step of [-1, 0, 1]) {
+        if (!step) {
+          nav.append(make('span', 'wk-evo-count', `${chain.index + 1} / ${chain.list.length}`));
+          continue;
+        }
+        const next = chain.list[chain.index + step];
+        const b = make('button', 'wk-evo-button');
+        b.type = 'button';
+        b.dataset.evo = step < 0 ? 'prev' : 'next';
+        if (next) {
+          const lang = next.labels[l] ? l : 'en';
+          const name = next.labels[lang];
+          const arrow = make('span', 'wk-evo-arrow', step < 0 ? '‹' : '›');
+          arrow.setAttribute('aria-hidden', 'true');
+          const label = make('span', 'wk-evo-name', name);
+          label.lang = HTML_LANG[lang];
+          b.setAttribute('aria-label', (step < 0 ? '上一只：' : '下一只：') + name);
+          if (step < 0) b.append(arrow, label);
+          else b.append(label, arrow);
+          b.addEventListener('click', () => switchEvolution(step));
+        } else {
+          b.disabled = true;
+          b.classList.add('empty');
+        }
+        nav.append(b);
+      }
+      el.poke.append(nav);
+    }
     const head = make('div', 'wk-poke-head');
     target = make('div', 'wk-poke-info');
     head.append(target);
@@ -855,6 +906,10 @@ function renderPoke(a) {
     }
     if (d.flavor[l]) el.poke.append(make('p','wk-poke-flavor',d.flavor[l]));
   } else if (a.pokeError) { const row = make('p','wk-miss','详细数据读取失败 '); row.append(actionButton(w.retry, () => { a.pokeError = false; select(state.sel); })); el.poke.append(row); }
+  if (focusSide) {
+    const buttons = [...el.poke.querySelectorAll('.wk-evo-button:not(:disabled)')];
+    (buttons.find((b) => b.dataset.evo === focusSide) || buttons[0])?.focus({ preventScroll: true });
+  }
 }
 
 function bind() {
@@ -984,6 +1039,8 @@ function bind() {
     }
     if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
       const act = {
+        Comma: () => switchEvolution(-1),
+        Period: () => switchEvolution(1),
         Digit1: () => pickLang('zh'),
         Digit2: () => pickLang('ja'),
         Digit3: () => pickLang('en'),

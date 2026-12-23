@@ -365,6 +365,16 @@ body.in-popup .wk-sources button { min-height: 30px; font-size: 13px; }
 
 /* ───── 宝可梦数据卡 ───── */
 .wk-poke { margin: 12px 0 16px; padding: 0 0 14px; border-bottom: 1px solid var(--line); }
+.wk-evo { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; margin-bottom: 10px; }
+.wk-evo-button { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 10px; background: var(--surface); color: var(--fg-out); font: inherit; font-size: 15px; cursor: pointer; }
+.wk-evo-button:last-child { justify-content: flex-end; }
+.wk-evo-button:hover { background: var(--surface-3); }
+.wk-evo-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wk-evo-button.empty { visibility: hidden; pointer-events: none; }
+.wk-evo-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-evo-arrow { flex: none; color: var(--accent); font-size: 22px; line-height: 1; }
+.wk-evo-count { color: var(--muted); font-size: 13px; white-space: nowrap; }
+body.in-popup .wk-evo-button { min-height: 32px; }
 .wk-poke-head.has-art { display: grid; grid-template-columns: minmax(0, 1fr) clamp(104px, 34%, 168px); gap: 8px; align-items: start; }
 .wk-poke-info { min-width: 0; }
 .wk-poke-head.has-art .wk-poke-line { grid-template-columns: 4.8em minmax(0, 1fr); gap: 6px; overflow-wrap: anywhere; }
