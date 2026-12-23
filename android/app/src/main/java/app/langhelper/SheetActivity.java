@@ -1,11 +1,18 @@
 package app.langhelper;
 
 import android.app.Activity;
+import android.app.UiModeManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.Window;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -21,6 +28,9 @@ import android.widget.Toast;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
@@ -31,6 +41,7 @@ import java.nio.charset.StandardCharsets;
  *   getInitial()  → {"text": 选中的文字, "readonly": 能不能替换回去, "source": "select" | "launcher"}
  *   postMessage() ← {"action": "close"} 关闭；{"action": "replace", "text": ...} 把结果替换回原来的输入框
  *   copy(text) / paste() / showKeyboard()
+ *   setTheme("dark" | "light" | "system")：网页的外观设置，状态栏、导航栏和加载时的底色跟着变
  *   saveFile(name, text)：历史「导出」——WebView 不支持网页下载，改成系统的「另存为」
  *   历史「导入」的 <input type=file>：由下面的 WebChromeClient 打开系统的选文件
  *   返回键：先问网页（window.lhBack()，有结果时 → 回到输入），网页没处理就关闭
@@ -46,7 +57,7 @@ public class SheetActivity extends Activity {
 
     private WebView web;
     private ClipboardManager clipboard;
-    /** 「另存为」选好位置后要写进去的内容 */
+    /** 「另存为」选好位置后要写进去的内容：先存成缓存目录里的文件，这里是文件名（窗口被系统回收也不会丢） */
     private String pendingSave;
     /** 网页在等选好的文件 */
     private ValueCallback<Uri[]> fileCallback;
@@ -58,12 +69,12 @@ public class SheetActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) pendingSave = savedInstanceState.getString("pendingSave");
         clipboard = getSystemService(ClipboardManager.class);
         initial = buildInitial(getIntent());
 
         web = new WebView(this);
-        // 加载完之前也是深灰，不闪白。半屏窗口（SelectActivity）是透明的：网页只画上半屏
-        web.setBackgroundColor(halfWindow() ? android.graphics.Color.TRANSPARENT : getColor(R.color.sheet_bg));
+        applyTheme();
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true); // localStorage（设置、API key）
@@ -78,6 +89,64 @@ public class SheetActivity extends Activity {
         setContentView(web);
         trusted = true; // 第一页就是我们自己的网页；之后每次跳转都会重新判断
         web.loadUrl(startUrl());
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("pendingSave", pendingSave);
+    }
+
+    /** 网页上次告诉我们的外观设置；没说过就是暗色（和网页的默认一样） */
+    private String savedTheme() {
+        return getSharedPreferences("ui", MODE_PRIVATE).getString("theme", null);
+    }
+
+    private boolean isDark() {
+        String theme = savedTheme();
+        if ("light".equals(theme)) return false;
+        if (!"system".equals(theme)) return true;
+        int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return night == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** 窗口底色、状态栏、导航栏跟网页同色，加载时不闪。半屏窗口（SelectActivity）是透明的，只改导航栏 */
+    @SuppressWarnings("deprecation")
+    private void applyTheme() {
+        boolean dark = isDark();
+        int bg = dark ? 0xFF161616 : 0xFFFFFFFF; // 和 web/css/sheet.css 的 --bg 一样
+        Window w = getWindow();
+        View decor = w.getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        w.setNavigationBarColor(bg);
+        flags = dark ? flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        if (!halfWindow()) {
+            w.setBackgroundDrawable(new ColorDrawable(bg));
+            w.setStatusBarColor(bg);
+            flags = dark ? flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        }
+        decor.setSystemUiVisibility(flags);
+        if (web != null) web.setBackgroundColor(halfWindow() ? Color.TRANSPARENT : bg);
+    }
+
+    private void changeTheme(String theme) {
+        if (theme.equals(savedTheme())) return;
+        getSharedPreferences("ui", MODE_PRIVATE).edit().putString("theme", theme).apply();
+        // 安卓 12 起：让系统也记住，启动画面和 values-night 资源才会跟着这个设置走
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(UiModeManager.class).setApplicationNightMode(
+                    "dark".equals(theme) ? UiModeManager.MODE_NIGHT_YES
+                            : "light".equals(theme) ? UiModeManager.MODE_NIGHT_NO
+                            : UiModeManager.MODE_NIGHT_AUTO);
+        }
+        applyTheme();
+    }
+
+    /** 系统切换深色 / 浅色时不重建窗口（manifest 的 configChanges），只换颜色 */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyTheme();
     }
 
     /** 打开哪一页 */
@@ -160,16 +229,26 @@ public class SheetActivity extends Activity {
             return;
         }
         if (requestCode == REQ_SAVE) {
-            String text = pendingSave;
+            String name = pendingSave;
             pendingSave = null;
             Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
-            if (uri == null || text == null) return; // 取消了
-            try (OutputStream os = getContentResolver().openOutputStream(uri, "w")) {
-                if (os == null) throw new java.io.IOException("no stream");
-                os.write(text.getBytes(StandardCharsets.UTF_8));
-                Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();
+            File file = name == null ? null : new File(getCacheDir(), name);
+            try {
+                if (resultCode == RESULT_OK) {
+                    if (uri == null || file == null) throw new java.io.IOException("missing export");
+                    try (FileInputStream in = new FileInputStream(file);
+                         OutputStream os = getContentResolver().openOutputStream(uri, "w")) {
+                        if (os == null) throw new java.io.IOException("no stream");
+                        byte[] buffer = new byte[8192];
+                        int n;
+                        while ((n = in.read(buffer)) != -1) os.write(buffer, 0, n);
+                    }
+                    Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();
+                }
             } catch (Exception e) {
                 Toast.makeText(this, R.string.save_failed, Toast.LENGTH_LONG).show();
+            } finally {
+                if (file != null) file.delete();
             }
             return;
         }
@@ -257,7 +336,18 @@ public class SheetActivity extends Activity {
         public void saveFile(String name, String text) {
             if (!trusted || text == null) return;
             runOnUiThread(() -> {
-                pendingSave = text;
+                File file = null;
+                try {
+                    file = File.createTempFile("export-", ".json", getCacheDir());
+                    try (FileOutputStream out = new FileOutputStream(file)) {
+                        out.write(text.getBytes(StandardCharsets.UTF_8));
+                    }
+                    pendingSave = file.getName();
+                } catch (Exception e) {
+                    if (file != null) file.delete();
+                    Toast.makeText(SheetActivity.this, R.string.save_failed, Toast.LENGTH_LONG).show();
+                    return;
+                }
                 Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/json")
@@ -265,10 +355,18 @@ public class SheetActivity extends Activity {
                 try {
                     startActivityForResult(save, REQ_SAVE);
                 } catch (Exception e) {
+                    new File(getCacheDir(), pendingSave).delete();
                     pendingSave = null;
                     Toast.makeText(SheetActivity.this, R.string.save_failed, Toast.LENGTH_LONG).show();
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void setTheme(String theme) {
+            if (!trusted) return;
+            if (!"dark".equals(theme) && !"light".equals(theme) && !"system".equals(theme)) return;
+            runOnUiThread(() -> changeTheme(theme));
         }
 
         @JavascriptInterface

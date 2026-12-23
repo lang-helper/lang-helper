@@ -7,4 +7,5 @@
     /* ignore */
   }
   document.documentElement.setAttribute('data-theme', theme);
+  try { window.AndroidBridge?.setTheme?.(theme); } catch (e) { /* 旧版安卓壳 */ }
 })();

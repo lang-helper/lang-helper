@@ -142,6 +142,48 @@ function closeSheet() {
   else toast('（浏览器里测试：这里会关闭 App）');
 }
 
+// 半屏弹窗：按住标题栏往下拖关闭；拖得不够远就弹回去。标题栏里的按钮照常点
+function bindDrag() {
+  const head = el.sheet.querySelector('.sh-head');
+  let drag = null;
+  head.addEventListener('pointerdown', (ev) => {
+    if (drag || !ev.isPrimary || ev.button !== 0 || ev.target.closest('button, a')) return;
+    drag = { id: ev.pointerId, y0: ev.clientY, dy: 0, y: ev.clientY, t: ev.timeStamp, v: 0 };
+    head.setPointerCapture(ev.pointerId);
+  });
+  head.addEventListener('pointermove', (ev) => {
+    if (ev.pointerId !== drag?.id) return;
+    const dt = ev.timeStamp - drag.t;
+    if (dt > 0) drag.v = (ev.clientY - drag.y) / dt; // px/ms
+    drag.y = ev.clientY;
+    drag.t = ev.timeStamp;
+    drag.dy = Math.max(0, ev.clientY - drag.y0);
+    el.sheet.style.transform = `translateY(${drag.dy}px)`;
+  });
+  const end = (ev) => {
+    if (ev.pointerId !== drag?.id) return;
+    const { dy, v, t } = drag;
+    drag = null;
+    el.sheet.style.transform = '';
+    if (!dy) return;
+    // 停住一会儿再松手不算「快速下拉」
+    const flick = v > 0.6 && dy > 24 && ev.timeStamp - t < 80;
+    const close = ev.type === 'pointerup' && (dy > 90 || flick);
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (calm) {
+      if (close) closeSheet();
+      return;
+    }
+    el.sheet.animate(
+      [{ transform: `translateY(${dy}px)` }, { transform: close ? 'translateY(100%)' : 'none' }],
+      { duration: close ? 160 : 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: close && shellKind() ? 'forwards' : 'none' },
+    );
+    if (close) setTimeout(closeSheet, 150); // 不等动画回调：页面在后台时动画会停住
+  };
+  head.addEventListener('pointerup', end);
+  head.addEventListener('pointercancel', end);
+}
+
 // 返回键：有结果时 → 回到输入（原文框展开、按钮回来）；输入时 → 关闭
 window.lhBack = () => {
   if (isResult()) setResultMode(false);
@@ -155,7 +197,7 @@ const isResult = () => document.body.classList.contains('has-result');
 
 // 半屏固定约两行，不读取正在过渡的窗口高度；全屏按原来的比例计算
 function compactHeight() {
-  if (document.documentElement.classList.contains('half')) return 84;
+  if (document.documentElement.classList.contains('half')) return 75;
   const H = el.sheet.clientHeight;
   const ta = el.src;
   const keep = ta.style.cssText;
@@ -325,7 +367,7 @@ function run(mode) {
       runDeepSeek(ds, text, src, tgt, mode, ctrl.signal);
     }
   } else {
-    runDeepSeek(makeCard('deepseek'), text, src, tgt, mode, ctrl.signal);
+    runDeepSeek(makeCard('deepseek', true), text, src, tgt, mode, ctrl.signal);
   }
 }
 
@@ -335,20 +377,23 @@ const SVC = {
   deepseek: { name: 'DeepSeek', logo: 'D' },
 };
 
-function makeCard(svc) {
-  const root = make('article', 'res-card');
+// single：只有这一张卡（润色），不显示服务名那一行
+function makeCard(svc, single = false) {
+  const root = make('article', single ? 'res-card single' : 'res-card');
   root.dataset.svc = svc;
   const head = make('div', 'res-head');
   const name = make('span', 'res-name');
   name.append(make('span', `logo ${svc}`, SVC[svc].logo), SVC[svc].name);
-  const time = make('span');
-  head.append(name, make('span', 'spacer'), time);
+  const time = make(single ? 'div' : 'span', single ? 'res-time' : null);
+  head.append(name, make('span', 'spacer'));
+  if (!single) head.append(time);
   const body = make('div', 'res-body');
   const out = make('div', 'res-out loading');
   body.append(out);
   const foot = make('div', 'res-foot');
   foot.hidden = true;
-  root.append(head, foot, body);
+  if (single) root.append(foot, body, time);
+  else root.append(head, foot, body);
   el.results.append(root);
   return { root, body, out, foot, time };
 }
@@ -401,6 +446,7 @@ async function runMachine(svc, text, src, tgt, signal, c = makeCard(svc)) {
 async function runDeepSeek(c, text, src, tgt, mode, signal) {
   const s = getSettings();
   c.body.querySelectorAll('.res-notes, .res-error').forEach((n) => n.remove());
+  c.time.textContent = '';
   c.out.textContent = '';
   c.out.classList.remove('muted');
   c.out.classList.add('loading');
@@ -535,7 +581,10 @@ function openWiki() {
 
 function init() {
   const init = readInitial();
-  if (init.window === 'half') document.documentElement.classList.add('half');
+  if (init.window === 'half') {
+    document.documentElement.classList.add('half');
+    bindDrag();
+  }
   $('backdrop').addEventListener('click', closeSheet);
   state.readonly = init.readonly !== false;
   el.src.value = restoreDraft(init.text || '');

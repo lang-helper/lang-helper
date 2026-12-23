@@ -46,6 +46,7 @@ FAKE_ANDROID = """
     copy: function (t) { push(['copy', t]); },
     paste: function () { push(['paste']); return '假剪贴板里的文字'; },
     showKeyboard: function () { push(['showKeyboard']); },
+    setTheme: function (theme) { push(['setTheme', theme]); },
     saveFile: function (name, text) { push(['saveFile', name, text.length]); }
   };
 })();
@@ -145,7 +146,8 @@ class Handler(SimpleHTTPRequestHandler):
                 f = f / "index.html"
             if f.is_file():
                 html = f.read_text(encoding="utf-8").replace(
-                    '<script type="module"', '<script src="/__dev/fake-android.js"></script>\n<script type="module"', 1
+                    # 真 App 里 AndroidBridge 在所有脚本之前就有，所以插在 theme.js 前面
+                    '<script src="js/theme.js"', '<script src="/__dev/fake-android.js"></script>\n<script src="js/theme.js"', 1
                 )
                 self.send_bytes(html.encode("utf-8"), "text/html; charset=utf-8")
                 return

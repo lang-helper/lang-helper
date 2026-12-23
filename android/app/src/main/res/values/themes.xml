@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
+      底子分浅色 / 深色（深色在 values-night）：网页的「跟随系统」看的就是它。
+    -->
+    <style name="Theme.Sheet.Base" parent="@android:style/Theme.Material.Light.NoActionBar" />
+
+    <!--
       普通的全屏窗口（悬浮球 / 小窗打开也正常），底色和网页一样，加载时不闪白。
     -->
-    <style name="Theme.Sheet" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Theme.Sheet" parent="Theme.Sheet.Base">
         <item name="android:windowBackground">@color/sheet_bg</item>
         <item name="android:statusBarColor">@color/sheet_bg</item>
         <item name="android:navigationBarColor">@color/sheet_bg</item>

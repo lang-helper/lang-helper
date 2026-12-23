@@ -33,13 +33,34 @@ body.popup {
   --fg: #1d1d1f;
   --fg-out: #111113;
   --muted: #6e6e73;
-  --accent: #129cbc;
+  --accent: #0b7189;
   --run-bg: #4cc8e2;
   --run-fg: #0b2730;
   --dot: #8b4dff;
   --dot-target: #e08a00;
-  --primary-bg: #129cbc;
+  --primary-bg: #0b7189;
   --primary-fg: #ffffff;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] body.popup {
+    --bg: #ffffff;
+    --surface: #f4f4f5;
+    --surface-2: #f4f4f5;
+    --surface-3: #e8e8eb;
+    --card-head: #ececef;
+    --line: #e2e2e5;
+    --line-strong: #cfcfd4;
+    --fg: #1d1d1f;
+    --fg-out: #111113;
+    --muted: #6e6e73;
+    --accent: #0b7189;
+    --run-bg: #4cc8e2;
+    --run-fg: #0b2730;
+    --dot: #8b4dff;
+    --dot-target: #e08a00;
+    --primary-bg: #0b7189;
+    --primary-fg: #ffffff;
+  }
 }
 
 body.popup {

@@ -110,6 +110,7 @@ function ymd() {
 }
 
 function applyTheme(theme) {
+  try { window.AndroidBridge?.setTheme?.(theme || 'dark'); } catch (e) { /* 旧版安卓壳 */ }
   document.documentElement.setAttribute('data-theme', theme || 'dark');
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);

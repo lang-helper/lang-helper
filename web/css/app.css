@@ -246,8 +246,11 @@ textarea#input::placeholder { color: var(--muted); opacity: 0.75; }
 .output.streaming::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; }
 .output.streaming:empty::before { content: none; }
 @keyframes blink { 50% { opacity: 0; } }
-ins { background: var(--ins-bg); color: var(--ins-fg); text-decoration: none; border-radius: 4px; padding: 0 2px; }
-del { background: var(--del-bg); color: var(--del-fg); text-decoration-thickness: 1px; border-radius: 4px; padding: 0 2px; }
+ins { color: var(--pen); font-weight: 600; text-decoration: none; }
+del { color: var(--muted); text-decoration: line-through var(--pen) 2px; }
+:root { --pen: #ff8a70; }
+:root[data-theme="light"] { --pen: #b8321a; }
+@media (prefers-color-scheme: light) { :root[data-theme="system"] { --pen: #b8321a; } }
 
 .notes-wrap { margin: 0 20px 4px; padding-top: 12px; border-top: 1px solid var(--line); }
 .notes-title { color: var(--muted); font-size: 13px; margin-bottom: 4px; }

@@ -7,6 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>lang-helper</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<script src="js/theme.js"></script>
 <link rel="stylesheet" href="css/sheet.css">
 <script type="module" src="js/sheet.js"></script>
 <!-- 一次把所有脚本都要过来（手机网络慢时，少几轮「等一个文件→才知道要下一个」） -->
@@ -32,6 +33,7 @@
 <!-- 选中文字进来的半屏窗口：卡片下面是透明的，点这里关闭 -->
 <div class="backdrop" id="backdrop"></div>
 <section class="sheet" id="sheet" aria-label="lang-helper">
+    <i class="grab" aria-hidden="true"></i>
     <header class="sh-head">
       <button type="button" class="sh-icon only-result" id="back" title="返回修改" aria-label="返回修改">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -49,7 +51,7 @@
     <div class="card src-card src-edit" id="src-card">
       <textarea id="src" aria-label="原文" spellcheck="false" autocomplete="off" enterkeyhint="go" placeholder="输入或粘贴文字，回车翻译"></textarea>
       <div class="src-foot">
-        <button type="button" class="chip detect" id="detect"><i></i><span>自动</span></button>
+        <button type="button" class="chip detect" id="detect"><span>自动</span></button>
         <span class="spacer"></span>
         <button type="button" class="sh-icon small" id="paste" title="粘贴" aria-label="粘贴">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="12" height="16" rx="2"/><path d="M9.5 3h5v3h-5z"/></svg>
