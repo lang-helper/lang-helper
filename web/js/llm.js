@@ -115,6 +115,8 @@ export async function streamChat({
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = '';
+    let done = false;
+    let finishReason = null;
     read: while (true) {
       let chunk;
       try {
@@ -131,7 +133,7 @@ export async function streamChat({
         buf = buf.slice(nl + 1);
         if (!line.startsWith('data:')) continue; // 空行、": keep-alive" 注释
         const data = line.slice(5).trim();
-        if (data === '[DONE]') break read;
+        if (data === '[DONE]') { done = true; break read; }
         let j;
         try {
           j = JSON.parse(data);
@@ -139,6 +141,7 @@ export async function streamChat({
           continue;
         }
         if (j.error) throw new LLMError('STREAM_ERROR', j.error.message || '服务器返回错误');
+        finishReason = j.choices?.[0]?.finish_reason || finishReason;
         const delta = j.choices?.[0]?.delta;
         if (!delta) continue;
         // 思考内容（reasoning_content）也算"已经有响应"，避免误判首字超时；但不显示。
@@ -153,8 +156,14 @@ export async function streamChat({
       }
     }
 
+    if (finishReason === 'length') throw new LLMError('INCOMPLETE', '结果被截断，点「重试」');
+    if (!done && finishReason !== 'stop') throw new LLMError('INCOMPLETE', '响应中断，点「重试」');
     if (!full) throw new LLMError('EMPTY', '没有返回任何内容，点「重试」');
     return { text: full, ttft: ttft ?? 0, total: performance.now() - t0 };
+  } catch (e) {
+    const failure = wrapFailure(e, reason);
+    failure.partial = full;
+    throw failure;
   } finally {
     clearTimeout(ftTimer);
     clearTimeout(totalTimer);

@@ -72,11 +72,11 @@ Select text in any window → press a hotkey → a small window (`web/popup.html
 | Hotkey | Action |
 |---|---|
 | `Alt+D` | Put the selected text into the popup, switch to Translate |
-| `Alt+A` | Put the selected text into the popup, switch to Polish |
+| `Alt+D`, then `Shift+Tab` | Put the selected text into the popup, then switch to Polish; an optional direct Polish hotkey can be set in the ini |
 | `Alt+Q` | Open an empty popup for typing, keeping the Translate / Polish choice last set with Shift+Tab; press again while the popup is in front to hide it |
 | `Alt+S` | Open **Wiki quick look** (zh / ja / en Wikipedia articles): looks up the selected text right away; with nothing selected it opens an empty Wiki quick look to type or paste into. Never shows the translate / polish screen (if the popup was last on it, the switch happens off-screen first) |
 
-By default it does **not run automatically**: edit the text first if you like, then press Enter (`AutoRun=1` in the ini makes it run immediately; Wiki quick look always searches right away, it's free). With nothing selected, `Alt+D` / `Alt+A` are passed through to the current program (e.g. `Alt+D` still jumps to a browser's address bar). Note that `Alt+Q` takes over Office's "Search" shortcut; change it in the ini if that bothers you.
+By default it does **not run automatically**: edit the text first if you like, then press Enter (`AutoRun=1` in the ini makes it run immediately; Wiki quick look always searches right away, it's free). With nothing selected, `Alt+D` and any configured Polish hotkey are passed through to the current program (e.g. `Alt+D` still jumps to a browser's address bar). Note that `Alt+Q` takes over Office's "Search" shortcut; change it in the ini if that bothers you.
 
 **Keys inside the popup:**
 
@@ -188,9 +188,9 @@ Open it from the launcher icon or a floating-ball shortcut. It works full screen
 There is a single screen with two states:
 
 1. **Typing**: the source text fills the space; below it the target language (both candidates shown; tap to choose) and two big buttons, Translate (翻译) and Polish (润色), which sit right above the keyboard when it's open. **Enter = Translate** (Shift+Enter on a hardware keyboard inserts a new line).
-2. **Results**: after Translate / Polish, the source box animates up to about 1/3 of the screen and the buttons below are replaced by the result cards, stacked vertically and scrolling: Yandex → Google → DeepSeek (fastest first). The title bar shows the direction (e.g. 翻译 · 中文 → 日语). For a single word the DeepSeek card stays folded until you tap it (saves money). Polish shows one DeepSeek card with changes highlighted and notes.
+2. **Results**: after Translate / Polish, the source box shrinks and result cards scroll vertically: Yandex → Google → DeepSeek (fastest first). Each card's action buttons sit above its text and stay accessible while scrolling. In the selected-text half-screen window, the sheet expands to about 80% of the viewport and the source shrinks to about two lines; tap it to edit again. In full screen the source retains its existing roughly one-third height. The title bar shows the direction (e.g. 翻译 · 中文 → 日语). For a single word the DeepSeek card stays folded until you tap it (saves money). Polish shows one DeepSeek card with changes highlighted and notes.
 3. Tap the source box (or the ‹ arrow, or press Back) to go back to typing: the box expands and the buttons return.
-4. Each result card has large buttons across the bottom: **Copy** (stays open) and **Replace** (only when the text came in from an editable field via the selection menu: puts the result in place of the original and closes).
+4. Each result card has buttons above the result: **Copy** (stays open) and **Replace** (only when the text came in from an editable field via the selection menu: puts the result in place of the original and closes). Failed requests can be retried on their individual cards; incomplete DeepSeek output can be copied but not replaced.
 5. Back key: results → typing → close.
 6. Gear → Settings; the history icon is in the settings page's top bar. **Export** opens Android's "Save as" (pick e.g. Downloads); **Import** opens the file picker. The app's history lives only inside the app and is deleted on uninstall, so export it now and then. Text you typed is kept when you go to Settings and come back.
 

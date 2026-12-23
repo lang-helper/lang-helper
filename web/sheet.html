@@ -26,7 +26,7 @@
 <!--
   安卓 App 的页面：全屏（小窗打开时也是铺满小窗），只有一个画面。
   · 输入时：标题、原文（占满中间）、目标语言、「翻译」「润色」按钮（键盘弹出时贴着键盘）
-  · 执行后（body.has-result）：原文框用动画往上缩小，下面的按钮换成各家的结果卡片（上下滚动）。
+  · 执行后（body.has-result）：原文框缩小，结果卡片上下滚动，操作按钮固定在卡片顶部。
     点原文框 / 返回键 → 原文框展开，按钮回来。
 -->
 <!-- 选中文字进来的半屏窗口：卡片下面是透明的，点这里关闭 -->
@@ -47,7 +47,7 @@
     </header>
 
     <div class="card src-card src-edit" id="src-card">
-      <textarea id="src" spellcheck="false" autocomplete="off" enterkeyhint="go" placeholder="输入或粘贴文字，回车翻译"></textarea>
+      <textarea id="src" aria-label="原文" spellcheck="false" autocomplete="off" enterkeyhint="go" placeholder="输入或粘贴文字，回车翻译"></textarea>
       <div class="src-foot">
         <button type="button" class="chip detect" id="detect"><i></i><span>自动</span></button>
         <span class="spacer"></span>

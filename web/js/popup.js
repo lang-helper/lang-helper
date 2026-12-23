@@ -47,13 +47,14 @@ const el = {
 };
 
 const state = {
-  viewMode: 'translate', // 当前显示的模式（Alt+D / Alt+A 只改这个；Shift+Tab 会同时保存）
+  viewMode: 'translate', // 快捷键只改当前模式；Shift+Tab 会同时保存
   srcOverride: null, // 只有汉字时手动指定 'zh' | 'ja'
   lastSrc: 'zh',
   ctrl: null,
   ranText: null, // 上次执行时的原文（切换语言 / 模式后，同一段原文自动重跑）
   result: { deepseek: '', yandex: '', google: '' },
   lazyDeepSeek: null, // 单词时 DeepSeek 折叠着：点开时用这个函数去问
+  lazyCtrl: null,
   subjectCtrl: null, // 正在生成邮件标题
   wiki: null, // 维基卡片查到的结果 { q, res }（打开 wiki 速查时带过去，省一次请求）
 };
@@ -260,9 +261,9 @@ async function copyPrimary() {
   if (ok) sendToShell({ action: 'copied' });
 }
 
-function replaceWith(t) {
-  if (t) sendToShell({ action: 'replace', text: t });
-  else toast('还没有结果');
+async function replaceWith(t) {
+  if (!t) toast('还没有结果');
+  else if (!(await sendToShell({ action: 'replace', text: t }))) toast('替换失败：无法写入剪贴板');
 }
 
 // 还没执行时，结果区留空（不显示提示文字）
@@ -273,7 +274,10 @@ function emptyHint() {
 // ───────────────────────── 执行 ─────────────────────────
 
 function cancel() {
-  if (!state.ctrl) return false;
+  const lazy = state.lazyCtrl;
+  state.lazyCtrl = null;
+  lazy?.abort();
+  if (!state.ctrl) return !!lazy;
   state.ctrl.abort();
   state.ctrl = null;
   for (const o of document.querySelectorAll('.pp-out.streaming')) o.classList.remove('streaming');
@@ -325,7 +329,11 @@ async function run(opts = {}) {
       el.cards.append(c.root);
       lazy = () => {
         c.root.remove();
-        runDeepSeek(text, src, tgt, mode, ctrl.signal, c.root);
+        const lazyCtrl = new AbortController();
+        state.lazyCtrl = lazyCtrl;
+        runDeepSeek(text, src, tgt, mode, lazyCtrl.signal, c.root).finally(() => {
+          if (state.lazyCtrl === lazyCtrl) state.lazyCtrl = null;
+        });
       };
       state.lazyDeepSeek = lazy;
     } else {
@@ -388,11 +396,13 @@ async function runDeepSeek(text, src, tgt, mode, signal, replaceNode) {
       maxTokens: m.maxTokens,
       signal,
       onText: (full) => {
+        if (signal.aborted) return;
         const p = splitOutput(full);
         out.textContent = p.result;
         renderNotes(p.notes);
       },
     });
+    if (signal.aborted) return;
     const p = splitOutput(r.text, true);
     out.classList.remove('streaming');
     state.result.deepseek = p.result;
@@ -448,12 +458,19 @@ async function runDeepSeek(text, src, tgt, mode, signal, replaceNode) {
       .catch((e) => console.warn('保存历史失败', e));
   } catch (e) {
     out.classList.remove('streaming');
-    if (e.code === 'ABORTED') {
+    if (signal.aborted || e.code === 'ABORTED') {
       if (!out.textContent) out.textContent = '已取消';
       return;
     }
     err.hidden = false;
-    err.textContent = e.message + (e.detail ? `：${String(e.detail).slice(0, 120)}` : '');
+    err.textContent = '未完成：' + e.message + (e.detail ? `：${String(e.detail).slice(0, 120)}` : '');
+    if (out.textContent) {
+      c.foot.replaceChildren();
+      const copy = iconButton(ICON.copy, '复制');
+      copy.addEventListener('click', async () => toast((await copyText(out.textContent)) ? '已复制' : '复制失败'));
+      c.foot.append(copy);
+      c.foot.hidden = false;
+    }
   }
 }
 

@@ -1,11 +1,11 @@
 ; lang-helper PC 弹窗（AutoHotkey v2）—— 参考 pot 的划词翻译 / 输入翻译
 ;
 ;   Alt+D  把选中的文字放进弹窗，切到「翻译」（单词只出 Yandex；句子 Yandex + DeepSeek）
-;   Alt+A  把选中的文字放进弹窗，切到「润色」（DeepSeek）
+;   润色：选中文字后按 Alt+D，再按 Shift+Tab；也可在 ini 自行设置润色快捷键
 ;   Alt+Q  打开空白弹窗输入（沿用上次用 Shift+Tab 选的「翻译 / 润色」）；弹窗在前台时再按 = 收起
 ;   Alt+S  打开「wiki 速查」（中 / 日 / 英维基百科里对应的条目）：选中了文字就直接查它，没选中就打开空的速查页自己输入 / 粘贴
 ;   默认不自动执行：可以先改一改，再按 Enter（ini 里 AutoRun=1 可改成自动执行）
-;   没选中文字时，Alt+D / Alt+A 原样交给当前程序（比如浏览器里 Alt+D 照常跳到地址栏）
+;   没选中文字时，翻译 / 润色快捷键原样交给当前程序（比如浏览器里 Alt+D 照常跳到地址栏）
 ;
 ; 弹窗里：Enter 执行 · Tab 换目标语言 · Shift+Tab 翻译⇄润色 · Alt+C 复制 · Alt+V 替换原文 · Alt+K wiki 速查 · Esc 收起
 ; 点到别的窗口时自动收起；点弹窗左上角的图钉（Alt+P）可以固定（并置顶）。
@@ -105,7 +105,7 @@ LoadConfig(path) {
     if c.Profile = ""
         c.Profile := EnvGet("LOCALAPPDATA") "\lang-helper\edge-popup"
     c.Keys := Map()
-    defaults := Map("translate", "!d", "polish", "!a", "input", "!q", "wiki", "!s")
+    defaults := Map("translate", "!d", "polish", "", "input", "!q", "wiki", "!s")
     for kind, def in defaults
         c.Keys[kind] := Trim(IniRead(path, "Hotkeys", kind, def))
     return c
@@ -151,7 +151,9 @@ InvokeOnce(kind) {
     try Invoke(kind)
     catch as e
         DebugLog("Invoke 出错：" e.Message)
-    KeyWait(MainKey(CFG.Keys[kind]))
+    key := MainKey(CFG.Keys[kind])
+    if key != ""
+        KeyWait(key)
     gLastInvoke := A_TickCount
 }
 
@@ -514,7 +516,7 @@ Invoke(kind) {
     active := WinExist("A")
     DebugLog("按下 " kind "：弹窗=" (popup ? (IsVisible(popup) ? "显示中" : "隐藏") : "不存在") " 前台=" (active = popup ? "弹窗" : WinGetProcessNameSafe(active)))
 
-    ; 已经在弹窗里：Alt+D / Alt+A = 切到翻译 / 润色，Alt+Q = 收起，Alt+S = 用输入框里的文字查 wiki 速查
+    ; 已经在弹窗里：翻译 / 自定义润色快捷键切换模式，Alt+Q 收起，Alt+S 用输入框里的文字查 wiki 速查
     ; （必须是「看得见」的弹窗：刚隐藏的窗口有时仍被 Windows 当作前台，以前会因此弹不出来）
     if popup && active = popup && IsVisible(popup) {
         switch kind {
@@ -544,7 +546,7 @@ Invoke(kind) {
         if Trim(text, " `t`r`n") = "" {
             RestoreClip()
             text := ""
-            ; 没选中文字：Alt+S 照样打开（空的）速查页；Alt+D / Alt+A 把按键原样交给当前程序
+            ; 没选中文字：Alt+S 照样打开（空的）速查页；翻译 / 润色快捷键原样交给当前程序
             if kind != "wiki" {
                 Send(SendableKey(CFG.Keys[kind]))
                 return
@@ -758,7 +760,8 @@ SetupTray() {
     ; TrayIcon=0：不显示托盘图标（快捷键照常工作；重新加载 / 退出见文件开头的说明）
     A_IconHidden := !CFG.TrayIcon
     DebugLog("启动：TrayIcon=" (CFG.TrayIcon ? 1 : 0) " Url=" CFG.Url)
-    A_IconTip := "lang-helper（" HotkeyText(CFG.Keys["translate"]) " 翻译 · " HotkeyText(CFG.Keys["polish"]) " 润色 · " HotkeyText(CFG.Keys["input"]) " 输入 · " HotkeyText(CFG.Keys["wiki"]) " 维基）"
+    polishTip := CFG.Keys["polish"] != "" ? HotkeyText(CFG.Keys["polish"]) " 润色 · " : ""
+    A_IconTip := "lang-helper（" HotkeyText(CFG.Keys["translate"]) " 翻译 · " polishTip HotkeyText(CFG.Keys["input"]) " 输入 · " HotkeyText(CFG.Keys["wiki"]) " 维基）"
     m := A_TrayMenu
     m.Delete()
     m.Add("打开弹窗", (*) => Invoke("input"))

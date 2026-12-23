@@ -229,7 +229,9 @@ export function createWikiView({ root, setStatus, onCopy }) {
   }
   let retryTimer;
 
+  let guessSeq = 0;
   async function guess(q, signal) {
+    const myGuess = ++guessSeq;
     q = q.trim();
     query = q;
     aiSec.hidden = false;
@@ -240,10 +242,12 @@ export function createWikiView({ root, setStatus, onCopy }) {
     try {
       res = await guessTerms(q, { signal });
     } catch (e) {
+      if (query !== q || myGuess !== guessSeq) throw e; // 已经有新的查询，别改写它的界面
       const msg = e.code === 'ABORTED' ? '已取消' : e.message || String(e);
       aiList.replaceChildren(make('li', 'wk-error', msg));
       throw e;
     }
+    if (signal?.aborted || query !== q || myGuess !== guessSeq) return [];
     const { candidates, ms, verifyFailed } = res;
     aiCands = candidates;
     aiList.replaceChildren(...candidates.map((c) => item(c, 'ai', q)));
@@ -258,6 +262,7 @@ export function createWikiView({ root, setStatus, onCopy }) {
   }
 
   function clearAi() {
+    guessSeq++;
     aiCands = [];
     aiSec.hidden = true;
     aiList.replaceChildren();

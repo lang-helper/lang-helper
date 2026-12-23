@@ -634,6 +634,11 @@ function bindSettings() {
       const r = await streamChat({ messages: [{ role: 'user', content: '只回复 OK' }], maxTokens: 5, temperature: 0 });
       out.textContent = `✓ 连接成功（首字 ${(r.ttft / 1000).toFixed(1)} 秒）`;
     } catch (e) {
+      // 只给了 5 个 token，回复被截断也说明连接是通的
+      if (e.code === 'INCOMPLETE' && e.partial) {
+        out.textContent = '✓ 连接成功';
+        return;
+      }
       out.textContent = `✗ ${e.message}${e.detail ? '：' + String(e.detail).slice(0, 120) : ''}`;
     }
   });

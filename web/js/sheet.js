@@ -3,7 +3,7 @@
 //
 // 只有一个画面，两种状态：
 // ① 输入：原文（占满中间，回车 = 翻译）、目标语言（两个候选都显示，点选）、「翻译」「润色」两个大按钮
-// ② 结果（body.has-result）：原文框用动画缩到约 1/3 屏，下面的按钮换成结果卡片，从上往下排、
+// ② 结果（body.has-result）：原文框缩小（全屏约 1/3 屏，半屏约两行），结果卡片从上往下排、
 //    上下滚动（Yandex → Google → DeepSeek）。点原文框 / ‹ / 返回键 → 回到 ①。
 //    像一个词时 DeepSeek 先收起来，点它才查询。润色只有一张 DeepSeek 卡片（标出改动、给要点）。
 //
@@ -153,8 +153,9 @@ window.lhBack = () => {
 
 const isResult = () => document.body.classList.contains('has-result');
 
-// 原文框缩小后的高度：至少约 1/3 屏（不会缩成一两行），内容多时最多约 45%
+// 半屏固定约两行，不读取正在过渡的窗口高度；全屏按原来的比例计算
 function compactHeight() {
+  if (document.documentElement.classList.contains('half')) return 84;
   const H = el.sheet.clientHeight;
   const ta = el.src;
   const keep = ta.style.cssText;
@@ -347,19 +348,21 @@ function makeCard(svc) {
   body.append(out);
   const foot = make('div', 'res-foot');
   foot.hidden = true;
-  root.append(head, body, foot);
+  root.append(head, foot, body);
   el.results.append(root);
   return { root, body, out, foot, time };
 }
 
-// 卡片底部：［改动］……［复制］［替换］
-function addActions(c, svc, extra = []) {
+// 卡片标题下：［改动］……［复制］［替换］；生成中先占位并禁用
+function addActions(c, svc, extra = [], pending = false) {
   c.foot.replaceChildren(...extra, make('span', 'spacer'));
   const copy = actButton(ICON.copy, '复制');
+  copy.disabled = pending;
   copy.addEventListener('click', async () => toast((await copyText(state.result[svc])) ? '已复制' : '复制失败'));
   c.foot.append(copy);
   if (!state.readonly) {
     const rep = actButton(ICON.replace, '替换', 'act primary');
+    rep.disabled = pending;
     rep.addEventListener('click', () => {
       if (shellKind()) sendToShell({ action: 'replace', text: state.result[svc] });
       else toast('（浏览器里测试：这里会替换原文）');
@@ -370,19 +373,26 @@ function addActions(c, svc, extra = []) {
 }
 
 // 免 key 的机器翻译（Yandex、Google）：一次出整段结果
-async function runMachine(svc, text, src, tgt, signal) {
-  const c = makeCard(svc);
+async function runMachine(svc, text, src, tgt, signal, c = makeCard(svc)) {
+  c.out.textContent = '';
+  c.out.classList.remove('muted');
+  c.out.classList.add('loading');
+  addActions(c, svc, [], true);
   const t0 = performance.now();
   try {
     const r = await SVC[svc].translate(text, src, tgt, { signal });
+    if (signal.aborted) return;
     state.result[svc] = r;
     c.out.textContent = r;
     c.out.lang = langAttr(tgt);
     c.time.textContent = `${((performance.now() - t0) / 1000).toFixed(1)} 秒`;
     addActions(c, svc);
   } catch (e) {
+    if (signal.aborted) return;
+    c.foot.hidden = true;
     c.out.classList.add('muted');
     c.out.textContent = e.message;
+    addRetry(c, () => runMachine(svc, text, src, tgt, signal, c));
   } finally {
     c.out.classList.remove('loading');
   }
@@ -390,6 +400,10 @@ async function runMachine(svc, text, src, tgt, signal) {
 
 async function runDeepSeek(c, text, src, tgt, mode, signal) {
   const s = getSettings();
+  c.body.querySelectorAll('.res-notes, .res-error').forEach((n) => n.remove());
+  c.out.textContent = '';
+  c.out.classList.remove('muted');
+  c.out.classList.add('loading');
   c.out.lang = langAttr(tgt);
   const notes = make('ul', 'res-notes');
   notes.hidden = true;
@@ -401,6 +415,7 @@ async function runDeepSeek(c, text, src, tgt, mode, signal) {
     c.out.textContent = '还没有设置 API key：点右上角的齿轮进入设置。';
     return;
   }
+  addActions(c, 'deepseek', [], true);
 
   const showNotes = mode === 'polish';
   const m = MODES[tgt]; // 写日语 / 转中文 / 写英文 三套提示词正好对应目标语言
@@ -419,12 +434,14 @@ async function runDeepSeek(c, text, src, tgt, mode, signal) {
       maxTokens: m.maxTokens,
       signal,
       onText: (full) => {
+        if (signal.aborted) return;
         const p = splitOutput(full);
         c.out.classList.remove('loading');
         c.out.textContent = p.result;
         renderNotes(p.notes);
       },
     });
+    if (signal.aborted) return;
     const p = splitOutput(r.text, true);
     state.result.deepseek = p.result;
     renderNotes(p.notes);
@@ -474,11 +491,30 @@ async function runDeepSeek(c, text, src, tgt, mode, signal) {
       })
       .catch(() => {});
   } catch (e) {
+    if (signal.aborted) return;
+    c.foot.hidden = true;
     c.out.classList.remove('loading');
     if (e.code === 'ABORTED') return;
-    c.out.classList.add('muted');
-    c.out.textContent = e.message + (e.detail ? `：${String(e.detail).slice(0, 120)}` : '');
+    const err = make('div', 'res-error', '未完成：' + e.message + (e.detail ? `：${String(e.detail).slice(0, 120)}` : ''));
+    c.body.append(err);
+    c.foot.replaceChildren();
+    if (c.out.textContent) {
+      const copy = actButton(ICON.copy, '复制');
+      copy.addEventListener('click', async () => toast((await copyText(c.out.textContent)) ? '已复制' : '复制失败'));
+      c.foot.append(copy);
+      c.foot.hidden = false;
+    }
+    addRetry(c, () => runDeepSeek(c, text, src, tgt, mode, signal));
   }
+}
+
+function addRetry(c, retry) {
+  const button = make('button', 'act', '重试');
+  button.type = 'button';
+  button.addEventListener('click', retry);
+  if (c.foot.hidden) c.foot.replaceChildren();
+  c.foot.append(button);
+  c.foot.hidden = false;
 }
 
 function startLazy() {

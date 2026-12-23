@@ -85,6 +85,7 @@ async function networkFirst(href) {
     // cache: 'no-cache'：每次都向服务器确认（没变就是很快的 304），保证是最新版
     const res = await fetch(new Request(href, { cache: 'no-cache', signal: ctrl.signal }));
     clearTimeout(timer);
+    if (res.status >= 500) return (await cache.match(href, { ignoreSearch: true })) || res;
     if (res.ok) cache.put(href, res.clone());
     return res;
   } catch {
